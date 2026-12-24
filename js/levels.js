@@ -1,0 +1,186 @@
+// Alla banor. Världen är 1600 x 800, golvet ligger på y = 720.
+// Tuss är rund och Lapp är fyrkantig, båda 146 breda.
+// Ett hopp är ungefär 170 högt.
+import { worldPts, tussPts, lappPts } from './sim.js';
+import { cutPoly, boxPts } from './geom.js';
+
+const F = 720;
+const floor = (x = 0, w = 1600) => ({ x, y: F, w, h: 200, style: 'wood' });
+const box = (x, y, w, h, style = 'denim', extra = {}) => ({ x, y, w, h, style, ...extra });
+const both = (a, b) => [a, b];
+
+// Halv Tuss med den raka kanten nedåt respektive uppåt
+const halfDown = (x, y) => cutPoly(worldPts(tussPts(), x, y, 0), boxPts(x - 200, y, 400, 200)).main;
+const halfUp = (x, y) => cutPoly(worldPts(tussPts(), x, y, 0), boxPts(x - 200, y - 200, 400, 200)).main;
+
+// Lapp med ett runt bett upptill och utan nederdel: två örontofsar
+const ears = (x, y) => cutPoly(cutPoly(worldPts(lappPts(), x, y, 0), boxPts(x - 100, y - 4, 200, 100)).main, worldPts(tussPts(75), x, y - 103, 0)).main;
+
+export const LEVELS = [
+  {
+    name: 'Vakna i lådan',
+    text: 'Samla alla paljetter! Turkosa är Tuss, korallröda är Lapps och guld kan vem som helst ta.',
+    spawn: both([170, 640], [340, 640]),
+    solids: [floor(), box(620, 586, 360, 40, 'ruler')],
+    sequins: [
+      { x: 800, y: 470 },
+      { x: 1170, y: 660, who: 1 },
+      { x: 1390, y: 540, who: 0 },
+      { x: 1500, y: 325 },
+    ],
+    hints: [
+      { x: 800, y: 410, text: 'Hoppa upp här' },
+      { x: 1330, y: 262, text: 'Hoppa från kompisens huvud!' },
+    ],
+  },
+  {
+    name: 'Halvmånen',
+    text: 'Fyll mönstret! Ställ er i varandra. Den som trycker på saxen klipper bort biten ur sin kompis.',
+    spawn: both([260, 640], [520, 640]),
+    solids: [floor()],
+    target: { polys: [halfDown(1180, F)], cov: 0.82, spill: 0.2 },
+    hints: [
+      { x: 420, y: 400, text: '1. Ställ er halvt i varandra' },
+      { x: 420, y: 446, text: '2. Lapp klipper' },
+      { x: 1180, y: 520, text: '3. Snurra Tuss och fyll månen' },
+    ],
+  },
+  {
+    name: 'Under strykjärnet',
+    text: 'Bara den som är låg kommer under. Håll inne lagaknappen för att bli hel igen.',
+    spawn: both([170, 640], [350, 640]),
+    solids: [floor()],
+    movers: [{ x: 620, y: 330, w: 420, h: 298, dx: 0, dy: -170, speed: 0.012, sw: [0], style: 'iron' }],
+    switches: [{ x: 1200, y: F, w: 90, latch: true, color: 0 }],
+    sequins: [{ x: 1390, y: 600, who: 0 }, { x: 1490, y: 600, who: 1 }],
+    hints: [
+      { x: 300, y: 430, text: 'Klipp någon låg och platt' },
+      { x: 1200, y: 520, text: 'Tryck på knappen' },
+    ],
+  },
+  {
+    name: 'Pärlbäraren',
+    text: 'Få pärlan till koppen. En klippt skål håller den på plats.',
+    spawn: both([235, 640], [600, 640]),
+    solids: [
+      floor(0, 830), floor(1000, 600), box(830, 760, 170, 160, 'wood'),
+      box(0, 610, 150, 110, 'denim'), box(320, 500, 180, 40, 'ruler'),
+      box(1180, 610, 420, 110, 'denim'),
+      box(1330, 574, 22, 36, 'tin'), box(1500, 574, 22, 36, 'tin'),
+    ],
+    hazards: [{ x: 836, y: 736, w: 158, h: 24 }],
+    objs: [{ x: 440, y: 474, r: 25 }],
+    cups: [{ x: 1352, y: 540, w: 148, h: 70 }],
+    hints: [
+      { x: 560, y: 330, text: 'Knuffa ner pärlan till kompisen' },
+      { x: 1426, y: 440, text: 'Häll i den här' },
+    ],
+  },
+  {
+    name: 'Svampen',
+    text: 'En smal fot och en rund hatt. Vem blir vad?',
+    spawn: both([240, 640], [480, 640]),
+    solids: [floor(), box(920, 638, 150, 82, 'denim'), box(1142, 638, 150, 82, 'denim')],
+    target: { polys: [halfDown(1106, 638.5), boxPts(1074, 638, 64, 82)], cov: 0.84, spill: 0.18 },
+    hints: [{ x: 1106, y: 500, text: 'Gapet är smalt' }, { x: 380, y: 430, text: 'En halv Tuss klipper rakt!' }],
+  },
+  {
+    name: 'Nålsögat',
+    text: 'Dragkedjan är öppen så länge knappen hålls nere.',
+    spawn: both([300, 540], [700, 500]),
+    solids: [
+      floor(), box(0, 600, 470, 120, 'denim'), box(528, 600, 290, 120, 'denim'),
+      box(1010, 0, 50, 420, 'denim'),
+    ],
+    movers: [{ x: 1015, y: 420, w: 40, h: 300, dx: 0, dy: -290, speed: 0.03, back: 0.016, sw: [0, 1], style: 'zip' }],
+    switches: [{ x: 499, y: F, w: 56, color: 0 }, { x: 1300, y: F, w: 90, latch: true, color: 0 }],
+    sequins: [{ x: 1490, y: 560, who: 0 }, { x: 1490, y: 440, who: 1 }],
+    hints: [{ x: 499, y: 370, text: 'Smal som en nål?' }, { x: 1300, y: 570, text: 'Släpp in kompisen' }],
+  },
+  {
+    name: 'Nåla fast',
+    text: 'Dra styrspaken rakt ner för att nåla fast dig, även i luften!',
+    spawn: both([640, 640], [900, 640]),
+    solids: [floor(), box(0, 296, 250, 40, 'ruler'), box(1350, 296, 250, 40, 'ruler')],
+    sequins: [{ x: 90, y: 225, who: 0 }, { x: 1510, y: 225, who: 1 }],
+    hints: [
+      { x: 800, y: 250, text: 'Hoppa med kompisen på huvudet,' },
+      { x: 800, y: 296, text: 'nåla fast dig högst upp' },
+      { x: 800, y: 342, text: 'och låt kompisen hoppa vidare' },
+    ],
+  },
+  {
+    name: 'Måttbandet',
+    text: 'Spring på måttbandet så lyfter hissen.',
+    spawn: both([560, 640], [715, 640]),
+    solids: [
+      floor(0, 130), { x: 130, y: F, w: 330, h: 200, style: 'belt', belt: 0 }, floor(460, 1140),
+      box(1010, 340, 390, 40, 'ruler'),
+      box(1190, 0, 130, 248, 'denim'),
+      box(1385, 640, 20, 80, 'tin'),
+    ],
+    belts: [{ x: 130, w: 330, dir: -1 }],
+    movers: [{ x: 800, y: 717.5, w: 200, h: 26, dx: 0, dy: -377.5, speed: 0.0065, back: 0.0025, belt: 0, style: 'lift' }],
+    objs: [{ x: 1100, y: 314, r: 25 }],
+    cups: [{ x: 1405, y: 630, w: 195, h: 90 }],
+    hints: [{ x: 295, y: 500, text: 'Spring här!' }, { x: 900, y: 460, text: 'Åk med hissen' }, { x: 1090, y: 200, text: 'Lågt i tak' }],
+  },
+  {
+    name: 'Segelbåten',
+    text: 'Skrovet är runt undertill. Seglet är en trekant.',
+    spawn: both([260, 640], [520, 640]),
+    solids: [floor()],
+    target: { polys: [halfUp(1140, 647), [1067, 501, 1213, 647, 1067, 647]], cov: 0.84, spill: 0.18 },
+    hints: [{ x: 400, y: 420, text: 'Räcker inte ett klipp? Ta två!' }],
+  },
+  {
+    name: 'Locket',
+    text: 'Två pärlor, en burk och ett lock som bara öppnas när någon trycker.',
+    spawn: both([235, 640], [600, 640]),
+    solids: [
+      floor(0, 760), floor(980, 620), box(760, 760, 220, 160, 'wood'),
+      box(850, 640, 50, 120, 'tin'),
+      box(0, 610, 150, 110, 'denim'), box(320, 500, 230, 40, 'ruler'),
+      box(1220, 610, 380, 110, 'denim'),
+      box(1360, 570, 20, 40, 'tin'), box(1540, 570, 20, 40, 'tin'),
+    ],
+    hazards: [{ x: 766, y: 736, w: 84, h: 24 }, { x: 900, y: 736, w: 76, h: 24 }],
+    movers: [{ x: 1346, y: 548, w: 228, h: 20, dx: 0, dy: -270, speed: 0.03, back: 0.02, sw: [0], style: 'lid' }],
+    switches: [{ x: 1080, y: F, w: 100, color: 0 }],
+    objs: [{ x: 440, y: 476, r: 23 }, { x: 500, y: 476, r: 23 }],
+    cups: [{ x: 1380, y: 540, w: 160, h: 70 }],
+    hints: [{ x: 1080, y: 570, text: 'Öppnar locket' }],
+  },
+  {
+    name: 'Ugglan',
+    text: 'Runt huvud och två spetsiga örontofsar. Nedtill får inget sticka ut!',
+    spawn: both([240, 640], [480, 640]),
+    solids: [floor(), box(960, 640, 400, 80, 'denim')],
+    target: { polys: [worldPts(tussPts(), 1160, 567, 0), ears(1160, 567)], cov: 0.92, spill: 0.1, deco: 'owl', at: [1160, 567] },
+    hints: [{ x: 1160, y: 410, text: 'Ho-hoo?' }, { x: 380, y: 420, text: 'Tuss klipper runda bett' }],
+  },
+  {
+    name: 'Ut ur lådan',
+    text: 'Allt ni har lärt er på en gång. Ta er upp i ljuset!',
+    spawn: both([110, 540], [380, 540]),
+    solids: [
+      floor(0, 790), { x: 790, y: F, w: 240, h: 200, style: 'belt', belt: 0 }, floor(1030, 570),
+      box(0, 600, 220, 120, 'denim'), box(278, 600, 180, 120, 'denim'),
+      box(690, 0, 50, 420, 'denim'),
+      box(1240, 300, 360, 40, 'ruler'),
+    ],
+    belts: [{ x: 790, w: 240, dir: -1 }],
+    movers: [
+      { x: 695, y: 420, w: 40, h: 300, dx: 0, dy: -290, speed: 0.03, back: 0.012, sw: [0], belt: 0, style: 'zip' },
+      { x: 1050, y: 717.5, w: 170, h: 26, dx: 0, dy: -417.5, speed: 0.006, sw: [1], cycle: true, wait: 90, style: 'lift' },
+    ],
+    switches: [{ x: 249, y: F, w: 56, color: 0 }, { x: 1520, y: 300, w: 80, latch: true, color: 1 }],
+    hazards: [{ x: 1290, y: 700, w: 310, h: 20 }],
+    sequins: [{ x: 1340, y: 235, who: 0 }, { x: 1430, y: 235, who: 1 }],
+    hints: [
+      { x: 249, y: 380, text: 'Håll öppet' },
+      { x: 910, y: 480, text: 'Spring åt vänster' },
+      { x: 1010, y: 220, text: 'Nåla fast' },
+    ],
+  },
+];
