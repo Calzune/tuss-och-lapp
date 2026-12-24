@@ -82,7 +82,7 @@ export const LEVELS = [
     spawn: both([240, 640], [480, 640]),
     solids: [floor(), box(920, 638, 150, 82, 'denim'), box(1142, 638, 150, 82, 'denim')],
     target: { polys: [halfDown(1106, 638.5), boxPts(1074, 638, 64, 82)], cov: 0.84, spill: 0.18 },
-    hints: [{ x: 1106, y: 500, text: 'Gapet är smalt' }, { x: 380, y: 430, text: 'En halv Tuss klipper rakt!' }],
+    hints: [{ x: 1106, y: 430, text: 'Gapet är smalt' }, { x: 380, y: 430, text: 'En halv Tuss klipper rakt!' }],
   },
   {
     name: 'Nålsögat',
