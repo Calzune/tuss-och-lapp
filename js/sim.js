@@ -10,6 +10,9 @@ export const IN = { L: 1, R: 2, JUMP: 4, ROTL: 8, ROTR: 16, CUT: 32, MEND: 64, P
 
 const GRAV = 2400, SPEED = 335, JUMP = 905, VMAX = 1250;
 const FAN_LIFT = 1.75, FAN_UP = 430; // blåsten bär den som har minst 57 % av sitt filt kvar
+const SWING = 1250, LETGO = 640; // fart i garnet och skjuts när man släpper
+const PORT_OUT = [340, 700, 60]; // minsta fart ut ur ett knapphål: vägg, golv, tak
+const LIT = 48; // så länge bär upplyst tyg efter att ljuset flyttat sig
 const MEND_HOLD = 18, WIN_HOLD = 40;
 
 const q16 = (v) => Math.round(v * 16) / 16;
@@ -46,10 +49,19 @@ export function buildLevel(def) {
   for (const b of [[-200, -600, 200, 1600], [W, -600, 200, 1600], [-200, -160, W + 400, 150]]) solids.push(toWorld(makePiece(boxPts(...b)), 0, 0, 1, 0));
   const movers = (def.movers || []).map((m) => ({ ...m, piece: makePiece(boxPts(0, 0, m.w, m.h)) }));
   const switches = (def.switches || []).map((s) => ({ ...s, zone: toWorld(makePiece(boxPts(s.x - s.w / 2, s.y - 9, s.w, 9)), 0, 0, 1, 0) }));
-  const hazards = (def.hazards || []).map((h) => ({ ...h, zone: toWorld(makePiece(boxPts(h.x, h.y, h.w, h.h)), 0, 0, 1, 0) }));
+  const hazards = (def.hazards || []).map((h) => ({ ...h, piece: makePiece(boxPts(0, 0, h.w, h.h)), zone: toWorld(makePiece(boxPts(h.x, h.y, h.w, h.h)), 0, 0, 1, 0) }));
   let target = null;
   if (def.target) target = prepTarget(def.target);
-  return { def, solids, movers, switches, hazards, belts: def.belts || [], fans: def.fans || [],
+  // Garn: enkla öglor, och rullar där två öglor sitter i samma tråd
+  const hooks = (def.yarns || []).map((y) => ({ x: y.x, y: y.y, len: y.len, pu: -1, side: 0 }));
+  (def.pulleys || []).forEach((q, k) => { for (const side of [-1, 1]) hooks.push({ x: q.x + (side * q.gap) / 2, y: q.y, len: q.len, pu: k, side: -side }); });
+  // Knapphål sitter i par: 0-1, 2-3 ...
+  const holes = (def.holes || []).map((h, k) => ({ ...h, to: k ^ 1 }));
+  const lits = [], litOf = solids.map(() => -1);
+  def.solids.forEach((q, k) => { if (q.lit) { litOf[k] = lits.length; lits.push({ k, x: q.x, y: q.y, w: q.w, h: q.h }); } });
+  const lamp = def.lamp ? { a0: 0, len: 900, half: 0.27, ...def.lamp } : null;
+  if (lamp) lamp.cos = dcos(lamp.half);
+  return { def, solids, movers, hooks, holes, lits, litOf, lamp, pulleys: def.pulleys || [], magnets: def.magnets || [], switches, hazards, belts: def.belts || [], fans: def.fans || [],
     boards: (def.boards || []).map((b) => ({ ...b, piece: makePiece(boxPts(-b.half, -b.th / 2, 2 * b.half, b.th)), max: (F_Y - b.y - b.th / 2) / b.half })), sequins: def.sequins || [], cups: def.cups || [], objs: def.objs || [], target };
 }
 
@@ -74,13 +86,15 @@ export function initState(world, level) {
   const ch = [0, 1].map((i) => ({
     x: d.spawn[i][0], y: d.spawn[i][1], a: 0, vx: 0, vy: 0, w: 0, sh: BASE[i], ps: null,
     gr: 0, gv: 0, on: 0, belt: -1, jb: 0, pin: 0, pa: 1, mt: 0, cd: 0, pi: 0, rt: 0, dir: i ? -1 : 1,
+    hg: 0, hl: 0, hc: 0, tp: 0, fg: 0,
   }));
   return {
     f: 0, lv: level, ch,
-    ob: world.objs.map((o) => ({ x: o.x, y: o.y, a: 0, vx: 0, vy: 0, w: 0, inn: 0, rs: 0 })),
+    ob: world.objs.map((o) => ({ x: o.x, y: o.y, a: 0, vx: 0, vy: 0, w: 0, inn: 0, rs: 0, tp: 0 })),
     mv: world.movers.map((m) => ({ t: m.t0 || 0, d: 1, z: 0 })),
     bv: world.belts.map(() => 0),
     bd: world.boards.map((b) => ({ a: b.a0 || 0, w: 0 })),
+    pu: world.pulleys.map(() => ({ o: 0, v: 0 })), lt: world.lits.map(() => 0), nc: 0, sk: 0,
     sw: world.switches.map(() => 0),
     sq: world.sequins.map(() => 0),
     ride: 0, g0: 1e9, g1: 1e9, fill: 0, spill: 0, hold: 0, win: 0,
@@ -92,6 +106,7 @@ export function cloneState(s) {
     f: s.f, lv: s.lv,
     ch: [{ ...s.ch[0] }, { ...s.ch[1] }],
     ob: s.ob.map((o) => ({ ...o })), mv: s.mv.map((o) => ({ ...o })), bd: s.bd.map((o) => ({ ...o })),
+    pu: s.pu.map((o) => ({ ...o })), lt: s.lt.slice(), nc: s.nc, sk: s.sk,
     bv: s.bv.slice(), sw: s.sw.slice(), sq: s.sq.slice(),
     ride: s.ride, g0: s.g0, g1: s.g1, fill: s.fill, spill: s.spill, hold: s.hold, win: s.win,
   };
@@ -120,12 +135,15 @@ export function hashState(s) {
     h = Math.imul(h ^ u32[1], 16777619);
   };
   for (const c of s.ch) {
-    add(c.x); add(c.y); add(c.a); add(c.vx); add(c.vy); add(c.pin); add(c.sh.p.length);
+    add(c.x); add(c.y); add(c.a); add(c.vx); add(c.vy); add(c.pin); add(c.hg); add(c.hl); add(c.sh.p.length);
     for (const v of c.sh.p) add(v);
   }
   for (const o of s.ob) { add(o.x); add(o.y); add(o.a); add(o.vx); add(o.vy); }
   for (const m of s.mv) add(m.t);
   for (const b of s.bd) { add(b.a); add(b.w); }
+  for (const q of s.pu) { add(q.o); add(q.v); }
+  for (const v of s.lt) add(v);
+  add(s.nc); add(s.sk);
   for (const v of s.sq) add(v);
   for (const v of s.sw) add(v);
   add(s.win); add(s.hold); add(s.ride);
@@ -155,6 +173,21 @@ function fanAt(world, x, y) {
   return 0;
 }
 
+export const hookLen = (s, h) => (h.pu < 0 ? h.len : h.len + h.side * s.pu[h.pu].o);
+// Lampan sitter på en av figurerna och pekar dit figuren är vriden
+function lampHits(L, c, x, y) {
+  const dx = x - c.x, dy = y - c.y, d2 = dx * dx + dy * dy;
+  if (d2 > L.len * L.len) return false;
+  const a = wrap(c.a + L.a0);
+  return dx * dcos(a) + dy * dsin(a) >= L.cos * Math.sqrt(d2);
+}
+// [styrka, räckvidd]: s och r när någon trampar på knappen (eller om det inte finns någon), annars s0 och r0
+export function magnetState(s, m) {
+  let on = !m.sw;
+  for (const k of m.sw || []) if (s.sw[k]) on = true;
+  return on ? [m.s, m.r] : [m.s0 || 0, m.r0 || m.r];
+}
+
 function envGap(pa, pb) {
   // Lodrätt avstånd när a är ovanför b: minsta (b:s ovansida - a:s undersida).
   let gap = 1e9;
@@ -180,10 +213,24 @@ function envGap(pa, pb) {
   return gap;
 }
 
+// Utbredning längs en normal och tvärs den: [n0, n1, t0, t1] mätt från (x, y)
+function extent(p, x, y, nx, ny) {
+  let n0 = 1e9, n1 = -1e9, t0 = 1e9, t1 = -1e9;
+  for (let k = 0; k < p.length; k += 2) {
+    const dx = p[k] - x, dy = p[k + 1] - y, n = dx * nx + dy * ny, t = dy * nx - dx * ny;
+    if (n < n0) n0 = n;
+    if (n > n1) n1 = n;
+    if (t < t0) t0 = t;
+    if (t > t1) t1 = t;
+  }
+  return [n0, n1, t0, t1];
+}
+
 function respawn(world, s, i, ev) {
   const c = s.ch[i], d = world.def.spawn[i];
   ev.push({ t: 'poof', i, x: c.x, y: c.y });
   c.x = d[0]; c.y = d[1]; c.a = 0; c.vx = 0; c.vy = 0; c.w = 0; c.sh = BASE[i]; c.ps = null; c.pin = 0; c.gr = 0;
+  c.hg = 0; c.hc = 0; c.tp = 0; c.fg = 0;
   if (s.ride) s.ride = 0;
   ev.push({ t: 'spawn', i, x: c.x, y: c.y });
 }
@@ -227,6 +274,16 @@ export function step(world, s, inp) {
     if (Math.abs(s.bv[b]) < 1) s.bv[b] = 0;
   }
   const chP = [charPieces(0, ch[0]), charPieces(1, ch[1])];
+  // Tyg som bara bär när lampan lyser på det
+  for (let k = 0; k < world.lits.length; k++) {
+    const q = world.lits[k], L = world.lamp, c = ch[L.who];
+    let hit = false;
+    for (const f of [0.5, 0.25, 0.75]) if (lampHits(L, c, q.x + q.w * f, q.y + q.h / 2)) hit = true;
+    if (hit && !s.lt[k]) ev.push({ t: 'lit', i: k, x: q.x + q.w / 2, y: q.y });
+    s.lt[k] = hit ? LIT : Math.max(0, s.lt[k] - 1);
+  }
+  const live = (k) => world.litOf[k] < 0 || s.lt[world.litOf[k]] > 0;
+  const solS = world.lits.length ? solids.filter((_, k) => world.litOf[k] < 0) : solids;
   for (let k = 0; k < world.switches.length; k++) {
     const sw = world.switches[k];
     if (sw.latch && s.sw[k]) continue;
@@ -261,7 +318,7 @@ export function step(world, s, inp) {
     } else t = act ? Math.min(1, t + rate) : Math.max(0, t - (m.back === undefined ? m.speed : m.back));
     const [x0, y0] = moverPos(m, st.t);
     let [x1, y1] = moverPos(m, t);
-    if (y1 > y0) {
+    if (y1 > y0 && !m.ghost) {
       // krossa ingen: stanna om en figur är i vägen under
       const w = toWorld(m.piece, x1, y1, 1, 0);
       let hit = false;
@@ -272,6 +329,29 @@ export function step(world, s, inp) {
     st.t = t;
     movP.push(toWorld(m.piece, x1, y1, 1, 0));
     mBody.push({ x: x1, y: y1, vx: (x1 - x0) / DT, vy: (y1 - y0) / DT, w: 0, im: 0, ii: 0, px: 0, py: 0, pw: 0 });
+  }
+
+  const movS = movers.some((m) => m.ghost) ? movP.filter((_, k) => !movers[k].ghost) : movP;
+
+  // --- Garnrullar: rullen snurrar bara när båda håller i. Den tyngsta drar upp den lättaste ---
+  for (let k = 0; k < s.pu.length; k++) {
+    const q = s.pu[k], d = world.pulleys[k], w = [0, 0];
+    let lock = false;
+    for (let i = 0; i < 2; i++) {
+      const c = ch[i], h = c.hg ? world.hooks[c.hg - 1] : null;
+      if (!h || h.pu !== k) continue;
+      w[h.side > 0 ? 0 : 1] = c.sh.area / BASE[i].area;
+      if (c.pin) lock = true;
+    }
+    if (lock) q.v = 0;
+    else if (w[0] && w[1]) {
+      const df = w[0] - w[1];
+      q.v = (q.v + (Math.abs(df) < 0.06 ? 0 : (df / (w[0] + w[1])) * 1500) * DT) * 0.985;
+    } else q.v = (q.v - q.o * 7 * DT) * 0.9;
+    q.v = Math.max(-330, Math.min(330, q.v));
+    q.o += q.v * DT;
+    if (q.o > d.max) { q.o = d.max; q.v = 0; }
+    if (q.o < -d.max) { q.o = -d.max; q.v = 0; }
   }
 
   // --- Figurernas styrning ---
@@ -296,6 +376,7 @@ export function step(world, s, inp) {
       if (!r) ev.push({ t: 'miss', i, x: c.x, y: c.y });
       else {
         const old = o.sh;
+        s.nc++;
         const scr = r.scraps.slice();
         ev.push({ t: 'cut', i, x: o.x, y: o.y, a: o.a, old, by: wp, scraps: scr });
         if (!r.main || r.area < 1100) respawn(world, s, 1 - i, ev);
@@ -317,7 +398,7 @@ export function step(world, s, inp) {
       c.sh = want;
       let ok = false;
       for (let k = 0; k < 40; k++) {
-        const hits = staticHits(charPieces(i, c), solids, movP);
+        const hits = staticHits(charPieces(i, c), solS, movS);
         let w = null;
         for (const h of hits) if (h.sep < -1 && (!w || h.sep < w.sep)) w = h;
         if (!w) { ok = true; break; }
@@ -344,7 +425,7 @@ export function step(world, s, inp) {
     if (w) {
       const a0 = c.a;
       c.a = wrap(a0 + w * DT);
-      const hits = staticHits(charPieces(i, c), solids, movP);
+      const hits = staticHits(charPieces(i, c), solS, movS);
       if (jammed(hits)) w = 0;
       c.a = a0;
       chP[i] = charPieces(i, c);
@@ -362,9 +443,24 @@ export function step(world, s, inp) {
     if (dir) c.dir = dir;
     if (hit & IN.JUMP) c.jb = 7;
     else if (c.jb > 0) c.jb--;
-    if (c.pin) { c.vx = 0; c.vy = 0; } else {
+    if (c.hc > 0) c.hc--;
+    if (c.pin) { c.vx = 0; c.vy = 0; } else if (c.hg) {
+      // Hänger i garnet: gunga med styrspaken, hoppa för att släppa
+      c.vx = (c.vx + dir * SWING * DT) * 0.998; c.vy += GRAV * DT;
+      if (c.hl > 70) c.hl -= 1.5; // dra ihop greppet mjukt
+      const h = world.hooks[c.hg - 1], R = hookLen(s, h) + c.hl;
+      const nx = c.x + c.vx * DT - h.x, ny = c.y + c.vy * DT - h.y, d = Math.sqrt(nx * nx + ny * ny);
+      if (d > R) { c.vx = (h.x + (nx * R) / d - c.x) / DT; c.vy = (h.y + (ny * R) / d - c.y) / DT; }
+      if (c.jb > 0) {
+        c.hg = 0; c.hc = 26; c.jb = 0; c.fg = 1; c.vx *= 1.1;
+        c.vy = Math.max(-1050, Math.min(c.vy, 60) - LETGO);
+        ev.push({ t: 'jump', i, x: c.x, y: c.y });
+      }
+    } else {
       const base = c.gr > 0 ? c.gv : 0;
-      const want = base + dir * SPEED, acc = (c.gr > 0 ? 3400 : 2300) * DT;
+      const want = base + dir * SPEED, 
+        fast = c.fg && c.gr <= 0 && (c.vx > SPEED || c.vx < -SPEED) && dir * c.vx >= 0, // ivägslungad: behåll farten
+        acc = (c.gr > 0 ? 3400 : fast ? 260 : 2300) * DT;
       c.vx = c.vx < want ? Math.min(want, c.vx + acc) : Math.max(want, c.vx - acc);
       let g = GRAV;
       const wind = fanAt(world, c.x, c.y);
@@ -394,6 +490,16 @@ export function step(world, s, inp) {
     if (wind > 0) { o.vy *= wind < 1 || o.vy > 0 ? 0.94 : 1; o.vx *= 0.94;
       for (const f of world.fans) if (o.x > f.x && o.x < f.x + f.w) o.vx += (f.x + f.w / 2 - o.x) * 6 * DT; // strålen håller pärlan i mitten
     }
+    if (world.objs[j].metal) for (const m of world.magnets) {
+      const [str, reach] = magnetState(s, m);
+      if (!str) continue;
+      const mb = m.mv === undefined ? null : mBody[m.mv];
+      const dx = m.x + (mb ? mb.x : 0) - o.x, dy = m.y + (mb ? mb.y : 0) - o.y, d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= reach || d < 1) continue;
+      const f = str * (1 - (d / reach) * (d / reach)) * DT;
+      o.vx += (dx / d) * f; o.vy += (dy / d) * f;
+      if (str > 0) { o.vx += ((mb ? mb.vx : 0) - o.vx) * 0.07; o.vy += ((mb ? mb.vy : 0) - o.vy) * 0.05; }
+    }
     o.vx *= 0.9985; o.w *= 0.99;
     return { x: o.x, y: o.y, vx: o.vx, vy: o.vy, w: o.w, im: 40, ii: 40 / (0.5 * r * r), px: 0, py: 0, pw: 0 };
   });
@@ -412,8 +518,10 @@ export function step(world, s, inp) {
   for (let i = 0; i < 2; i++) {
     if (ch[i].pin) continue;
     for (const p of chP[i]) {
-      for (let k = 0; k < solids.length; k++) { tmp.length = 0; polyPoly(solids[k], p, true, tmp); add(tmp, ground, cb[i], 0, 0, 0.8, true, 'g' + i, k); }
-      for (let k = 0; k < movP.length; k++) { tmp.length = 0; polyPoly(movP[k], p, true, tmp); add(tmp, mBody[k], cb[i], 0, 0, 0.8, true, 'm' + i, k); }
+      for (let k = 0; k < solids.length; k++) { if (!live(k)) continue; tmp.length = 0; polyPoly(solids[k], p, true, tmp);
+        if (world.litOf[k] >= 0) for (let q = tmp.length - 1; q >= 0; q--) if (tmp[q].ny > -0.9 || tmp[q].sep < -9) tmp.splice(q, 1); // bara ovansidan bär
+        add(tmp, ground, cb[i], 0, 0, 0.8, true, 'g' + i, k); }
+      for (let k = 0; k < movP.length; k++) { if (movers[k].ghost) continue; tmp.length = 0; polyPoly(movP[k], p, true, tmp); add(tmp, mBody[k], cb[i], 0, 0, 0.8, true, 'm' + i, k); }
       for (let k = 0; k < bdP.length; k++) { tmp.length = 0; polyPoly(bdP[k], p, false, tmp);
         // vikten räknas från figurens mitt, så att "längst ut väger mest" stämmer
         for (const t of tmp) if (t.ny < -0.45) { const b = world.boards[k], h = b.half - 2; t.px = Math.max(b.x - h, Math.min(b.x + h, ch[i].x)); }
@@ -422,8 +530,8 @@ export function step(world, s, inp) {
   }
   for (let j = 0; j < obd.length; j++) {
     const o = obd[j], r = world.objs[j].r;
-    for (let k = 0; k < solids.length; k++) { tmp.length = 0; polyCircle(solids[k], o.x, o.y, r, tmp); add(tmp, ground, o, 0.5, 0.28, 0.4, false, 'o', k); }
-    for (let k = 0; k < movP.length; k++) { tmp.length = 0; polyCircle(movP[k], o.x, o.y, r, tmp); add(tmp, mBody[k], o, 0.5, 0.1, 0.4, false, 'o', k); }
+    for (let k = 0; k < solids.length; k++) { if (!live(k)) continue; tmp.length = 0; polyCircle(solids[k], o.x, o.y, r, tmp); add(tmp, ground, o, 0.5, 0.28, 0.4, false, 'o', k); }
+    for (let k = 0; k < movP.length; k++) { if (movers[k].ghost) continue; tmp.length = 0; polyCircle(movP[k], o.x, o.y, r, tmp); add(tmp, mBody[k], o, 0.5, 0.1, 0.4, false, 'o', k); }
     for (let k = 0; k < bdP.length; k++) { tmp.length = 0; polyCircle(bdP[k], o.x, o.y, r, tmp); add(tmp, bdB[k], o, 0.4, 0.1, 0.4, false, 'o', k); }
     for (let i = 0; i < 2; i++) for (const p of chP[i]) { tmp.length = 0; polyCircle(p, o.x, o.y, r, tmp); add(tmp, cb[i], o, 0.35, 0.05, 0.4, false, 'c' + i, j); }
     for (let k = j + 1; k < obd.length; k++) { tmp.length = 0; circleCircle(o.x, o.y, r, obd[k].x, obd[k].y, world.objs[k].r, tmp); add(tmp, o, obd[k], 0.3, 0.2, 0.4, false, 'oo', k); }
@@ -437,7 +545,7 @@ export function step(world, s, inp) {
   for (let k = 0; k < bdB.length; k++) { s.bd[k].w = bdB[k].w; s.bd[k].a += (bdB[k].w + bdB[k].pw) * DT; }
 
   // --- Flytta ---
-  const vyIn = [ch[0].vy, ch[1].vy];
+  const vyIn = [ch[0].vy, ch[1].vy], vxIn = [ch[0].vx, ch[1].vx], obIn = s.ob.map((o) => [o.vx, o.vy]);
   for (let i = 0; i < 2; i++) {
     const c = ch[i], b = cb[i];
     if (!c.pin) {
@@ -461,7 +569,8 @@ export function step(world, s, inp) {
     }
     if (gr) {
       if (c.gr <= 0 && vyIn[i] > 260) ev.push({ t: 'land', i, x: c.x, y: c.y, v: vyIn[i] });
-      c.gr = 6; c.gv = gv; c.belt = belt;
+      c.gr = 6; c.gv = gv; c.belt = belt; c.fg = 0;
+      if (c.hg && !c.pin) { c.hg = 0; c.hc = 20; }
     } else if (c.gr > 0) c.gr--;
     c.on = gr ? 1 : 0;
   }
@@ -477,12 +586,66 @@ export function step(world, s, inp) {
 
   // --- Stå på kompisen ---
   const wp = [worldPts(ch[0].sh.p, ch[0].x, ch[0].y, ch[0].a), worldPts(ch[1].sh.p, ch[1].x, ch[1].y, ch[1].a)];
+
+  // --- Knapphål: in genom det ena, ut genom det andra med farten kvar ---
+  if (world.holes.length) {
+    for (let i = 0; i < 2; i++) {
+      const c = ch[i];
+      if (c.tp > 0) { c.tp--; continue; }
+      if (c.pin || c.hg) continue;
+      for (const h of world.holes) {
+        const vn = -(vxIn[i] * h.nx + vyIn[i] * h.ny);
+        if (vn < 20) continue;
+        const [n0, , t0, t1] = extent(wp[i], h.x, h.y, h.nx, h.ny);
+        if (n0 > 6 || n0 < -40 || Math.abs(t0 + t1) > 80) continue;
+        if (t1 - t0 > h.w) { c.tp = 45; if (!h.ny) ev.push({ t: 'tight', i, x: h.x, y: h.y }); break; }
+        const q = world.holes[h.to], e = extent(wp[i], c.x, c.y, q.nx, q.ny), mid = (e[2] + e[3]) / 2;
+        const out = Math.max(vn, PORT_OUT[q.ny < 0 ? 1 : q.ny > 0 ? 2 : 0]);
+        ev.push({ t: 'port', i, x: c.x, y: c.y, tx: q.x, ty: q.y });
+        c.x = q.x + q.nx * (4 - e[0]) + q.ny * mid; c.y = q.y + q.ny * (4 - e[0]) - q.nx * mid;
+        c.vx = q.nx * out; c.vy = q.ny * out;
+        c.tp = 24; c.gr = 0; c.on = 0; c.fg = 1;
+        if (s.ride) s.ride = 0;
+        s.g0 = s.g1 = 1e9;
+        wp[i] = worldPts(c.sh.p, c.x, c.y, c.a);
+        break;
+      }
+    }
+    for (let j = 0; j < s.ob.length; j++) {
+      const o = s.ob[j], r = world.objs[j].r;
+      if (o.tp > 0) { o.tp--; continue; }
+      for (const h of world.holes) {
+        const vn = -(obIn[j][0] * h.nx + obIn[j][1] * h.ny), dx = o.x - h.x, dy = o.y - h.y;
+        const n = dx * h.nx + dy * h.ny, t = dy * h.nx - dx * h.ny;
+        if (vn < 20 || n > r + 6 || n < -r || Math.abs(t) > 40 || 2 * r > h.w) continue;
+        const q = world.holes[h.to], out = Math.max(vn, PORT_OUT[q.ny < 0 ? 1 : q.ny > 0 ? 2 : 0]);
+        ev.push({ t: 'port', i: 2 + j, x: o.x, y: o.y, tx: q.x, ty: q.y });
+        o.x = q.x + q.nx * (r + 4); o.y = q.y + q.ny * (r + 4); o.vx = q.nx * out; o.vy = q.ny * out; o.tp = 24;
+        break;
+      }
+    }
+  }
+  // --- Ta tag i garnet: hoppa mot öglan ---
+  for (let i = 0; i < 2 && world.hooks.length; i++) {
+    const c = ch[i];
+    if (c.hg || c.hc > 0 || c.pin || c.on || c.gr > 3) continue;
+    for (let k = 0; k < world.hooks.length; k++) {
+      if (ch[1 - i].hg === k + 1) continue;
+      const h = world.hooks[k], L = hookLen(s, h), ey = h.y + L;
+      if (!pointInPoly(wp[i], h.x, ey) && distToPoly2(wp[i], h.x, ey) > 24 * 24) continue;
+      const dx = c.x - h.x, dy = c.y - h.y, d = Math.sqrt(dx * dx + dy * dy);
+      c.hg = k + 1; c.hl = Math.max(-25, d - L); c.jb = 0; c.pa = 1; c.fg = 0;
+      if (s.ride === i + 1) s.ride = 0;
+      ev.push({ t: 'grab', i, x: h.x, y: ey });
+      break;
+    }
+  }
   const g0 = envGap(wp[0], wp[1]), g1 = envGap(wp[1], wp[0]);
   if (!s.ride) {
     const pg = [s.g0, s.g1], g = [g0, g1];
     for (let i = 0; i < 2; i++) {
       const c = ch[i], o = ch[1 - i];
-      if (!c.on && !c.pin && c.vy - o.vy > 30 && c.vy > -200 && pg[i] >= -6 && g[i] <= 0 && g[i] > -30) {
+      if (!c.on && !c.pin && !c.hg && c.vy - o.vy > 30 && c.vy > -200 && pg[i] >= -6 && g[i] <= 0 && g[i] > -30) {
         s.ride = i + 1;
         ev.push({ t: 'land', i, x: c.x, y: c.y, v: 300 });
         break;
@@ -503,11 +666,12 @@ export function step(world, s, inp) {
   s.g0 = envGap(wp[0], wp[1]); s.g1 = envGap(wp[1], wp[0]);
 
   // --- Nålar och fall ur världen ---
+  const hz = world.hazards.map((h) => (h.mv === undefined ? h.zone : toWorld(h.piece, mBody[h.mv].x + h.x, mBody[h.mv].y + h.y, 1, 0)));
   for (let i = 0; i < 2; i++) {
     let dead = ch[i].y > H + 300;
     if (!dead && world.hazards.length) {
       const ps = charPieces(i, ch[i]);
-      for (const h of world.hazards) for (const p of ps) if (overlaps(p, h.zone)) { dead = true; break; }
+      for (const z of hz) for (const p of ps) if (overlaps(p, z)) { dead = true; break; }
     }
     if (dead) respawn(world, s, i, ev);
   }
@@ -518,19 +682,22 @@ export function step(world, s, inp) {
     const edge = o.x < d.r + 45 || o.x > W - d.r - 45;
     o.rs = still && (edge || (world.def.pearlHome && floorHit[j])) ? o.rs + 1 : 0;
     let dead = o.rs > 210 || o.y > H + 200 || o.x < -50 || o.x > W + 50;
-    for (const h of world.hazards) {
-      const z = h.zone;
+    for (const z of hz) {
       const dx = o.x < z.x0 ? z.x0 - o.x : o.x > z.x1 ? o.x - z.x1 : 0, dy = o.y < z.y0 ? z.y0 - o.y : o.y > z.y1 ? o.y - z.y1 : 0;
       if (dx * dx + dy * dy < d.r * d.r) dead = true;
     }
     if (dead) {
       ev.push({ t: 'poof', i: 2, x: o.x, y: o.y });
-      o.x = d.x; o.y = d.y; o.vx = 0; o.vy = 0; o.w = 0; o.rs = 0;
+      o.x = d.x; o.y = d.y; o.vx = 0; o.vy = 0; o.w = 0; o.rs = 0; o.tp = 0;
     }
   }
 
   // --- Mål ---
   if (!s.win) {
+    if (!s.sk && world.def.secret) {
+      const [x, y] = world.def.secret;
+      for (let i = 0; i < 2 && !s.sk; i++) if (pointInPoly(wp[i], x, y) || distToPoly2(wp[i], x, y) < 14 * 14) { s.sk = i + 1; ev.push({ t: 'secret', i, x, y }); }
+    }
     let done = true;
     for (let k = 0; k < world.sequins.length; k++) {
       const q = world.sequins[k];

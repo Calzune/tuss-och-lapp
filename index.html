@@ -17,7 +17,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 <main id="menu">
@@ -28,7 +28,7 @@
       <p class="lead">Två filtfigurer klipper varandra i form. Spela ihop på varsin mobil.</p>
       <button class="btn main" data-go="host">Spela med en kompis</button>
       <button class="btn" data-go="join">Jag har en kod</button>
-      <div class="row"><button class="btn small" data-go="solo">Öva själv</button><button class="btn small" data-go="how">Så spelar man</button><button class="btn small" data-act="sound">Ljud: på</button></div>
+      <div class="grid2"><button class="btn small" data-go="solo">Öva själv</button><button class="btn small" data-act="dress">Klä upp</button><button class="btn small" data-go="how">Så spelar man</button><button class="btn small" data-act="sound">Ljud: på</button></div>
     </div>
   </section>
 
@@ -63,6 +63,7 @@
         <li><b>Gå.</b> Dra vänster tumme åt sidan var som helst på vänstra halvan.</li>
         <li><b>Nåla fast dig.</b> Dra tummen rakt ner. Då sitter du kvar, även mitt i luften.</li>
         <li><b>Plåstret.</b> Ett kort tryck ångrar senaste klippet. Håll inne så blir du hel igen.</li>
+        <li><b>Garn.</b> Hoppa mot öglan så tar du tag. Gunga med vänster tumme och hoppa igen för att släppa.</li>
         <li><b>Peka och prata.</b> Tryck på spelplanen för att peka. Pratbubblan uppe till vänster säger &quot;Nu!&quot; eller &quot;Vänta!&quot;.</li>
       </ul>
       <p class="lead">Tangentbord: piltangenter, mellanslag, Q och E för att snurra, F för att klippa, R för att laga.</p>
@@ -91,42 +92,59 @@
   </div>
   <div id="wait" hidden role="status"><div><b>Väntar på kompisen</b><span>Spelet fortsätter så fort ni är anslutna igen.</span></div></div>
   <div class="ov" id="o-win" hidden><div class="card">
-    <h2 id="winTitle">Snyggt klippt!</h2><p id="winText"></p>
+    <h2 id="winTitle">Snyggt klippt!</h2>
+    <div class="stars" id="winStars"></div>
+    <p id="winText"></p>
     <button class="btn main" data-act="next">Nästa bana</button>
     <div class="row"><button class="btn small" data-act="again">Spela igen</button><button class="btn small" data-act="levels">Välj bana</button></div>
   </div></div>
-  <div class="ov" id="o-pause" hidden><div class="card">
-    <h2>Paus</h2>
-    <button class="btn main" data-act="resume">Fortsätt</button>
+  <div class="ov" id="o-pause" hidden><div class="card two">
+    <div class="half">
+      <h2>Paus</h2>
+      <div class="stars" id="goals"></div>
+      <button class="btn main" data-act="resume">Fortsätt</button>
+      <button class="link" data-act="leave">Lämna spelet</button>
+    </div>
     <div class="grid2">
       <button class="btn small" data-act="again">Börja om banan</button><button class="btn small" data-act="levels">Välj bana</button>
-      <button class="btn small" data-act="tip">Visa ett tips</button><button class="btn small" data-act="roles">Byt figurer</button><button class="btn small" data-act="sound">Ljud: på</button>
+      <button class="btn small" data-act="tip">Visa ett tips</button><button class="btn small" data-act="dress">Klä upp</button>
+      <button class="btn small" data-act="sound">Ljud: på</button><button class="btn small" data-act="roles">Byt figurer</button>
     </div>
-    <button class="link" data-act="leave">Lämna spelet</button>
   </div></div>
   <div class="ov" id="o-levels" hidden><div class="card wide">
     <h2>Välj bana</h2><div id="levels"></div><button class="link" data-act="resume">Stäng</button>
   </div></div>
 </div>
+<div class="ov" id="o-dress" hidden><div class="card wide dress">
+  <div class="who">
+    <h2>Klädskåpet</h2>
+    <div class="figs"><button data-fig="0" aria-pressed="true"><canvas data-who="0" aria-hidden="true"></canvas>Tuss</button><button data-fig="1" aria-pressed="false"><canvas data-who="1" aria-hidden="true"></canvas>Lapp</button></div>
+    <p>★ <b id="starSum">0 av 90</b> stjärnor. Fler stjärnor låser upp mer.</p>
+    <button class="btn main" data-act="undress">Klar</button>
+  </div>
+  <div class="rack"><h3>Tillbehör</h3><div class="items" id="hats"></div><h3>Tyger</h3><div class="items" id="fabs"></div></div>
+</div></div>
 <div id="toast" role="status"></div>
 <script type="importmap">
 {"imports":{
-"./js/audio.js":"./js/audio.js?v=2",
-"./js/dmath.js":"./js/dmath.js?v=2",
-"./js/geom.js":"./js/geom.js?v=2",
-"./js/input.js":"./js/input.js?v=2",
-"./js/levels.js":"./js/levels.js?v=2",
-"./js/main.js":"./js/main.js?v=2",
-"./js/net.js":"./js/net.js?v=2",
-"./js/physics.js":"./js/physics.js?v=2",
-"./js/render.js":"./js/render.js?v=2",
-"./js/session.js":"./js/session.js?v=2",
-"./js/sim.js":"./js/sim.js?v=2",
-"./vendor/polygon-clipping.js":"./vendor/polygon-clipping.js?v=2",
-"./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2"
+"./js/audio.js":"./js/audio.js?v=3",
+"./js/dmath.js":"./js/dmath.js?v=3",
+"./js/geom.js":"./js/geom.js?v=3",
+"./js/input.js":"./js/input.js?v=3",
+"./js/levels.js":"./js/levels.js?v=3",
+"./js/looks.js":"./js/looks.js?v=3",
+"./js/main.js":"./js/main.js?v=3",
+"./js/net.js":"./js/net.js?v=3",
+"./js/physics.js":"./js/physics.js?v=3",
+"./js/props.js":"./js/props.js?v=3",
+"./js/render.js":"./js/render.js?v=3",
+"./js/session.js":"./js/session.js?v=3",
+"./js/sim.js":"./js/sim.js?v=3",
+"./vendor/polygon-clipping.js":"./vendor/polygon-clipping.js?v=3",
+"./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=3"
 }}
 </script>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="js/main.js?v=2"></script>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>

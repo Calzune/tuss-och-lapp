@@ -19,11 +19,15 @@ const ears = (x, y) => cutPoly(cutPoly(worldPts(lappPts(), x, y, 0), boxPts(x - 
 // Lapp klippt på snedden: trekant med den långa sidan nedåt respektive åt höger
 const tri = (x, y) => [x - 103, y, x, y - 103, x + 103, y];
 const tail = (x, y) => [x - 103, y, x, y - 103, x, y + 103];
-const TABLE = '#57406f';
+const TABLE = '#57406f', WARD = '#2f5148';
+// Nyckelhålets kjol: Lapp med två sneda snitt
+const skirt = (x, y) => [x - 25, y - 146, x + 25, y - 146, x + 63, y, x - 63, y];
 
+// par: [klipp, sekunder] för två av stjärnorna. secret: den gömda knappen, den tredje stjärnan.
+export const WORLDS = [['Sylådan', 0], ['Sybordet', 12], ['Garderoben', 20]];
 export const LEVELS = [
   {
-    name: 'Vakna i lådan',
+    name: 'Vakna i lådan', par: [0, 45], secret: [60, 285],
     tips: ['Hoppa upp på linjalen för den första guldpaljetten.', 'Den högsta når ni bara om en står stilla och den andra hoppar från kompisens huvud.'],
     text: 'Samla alla paljetter! Turkosa är Tuss, korallröda är Lapps och guld kan vem som helst ta.',
     spawn: both([170, 640], [340, 640]),
@@ -40,7 +44,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Halvmånen',
+    name: 'Halvmånen', par: [1, 35], secret: [800, 262],
     tips: ['Lapp ska täcka precis halva Tuss innan Lapp klipper.', 'Snurra Tuss så att den raka kanten hamnar nedåt och ställ dig i månen.'],
     text: 'Fyll mönstret! Ställ er i varandra. Den som trycker på saxen klipper bort biten ur sin kompis.',
     spawn: both([260, 640], [520, 640]),
@@ -53,7 +57,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Under strykjärnet',
+    name: 'Under strykjärnet', par: [1, 50], secret: [440, 262],
     tips: ['Klipp Tuss på mitten och snurra så att den raka sidan ligger mot golvet.', 'Halva Tuss får plats under järnet. Knappen på andra sidan lyfter det.'],
     text: 'Bara den som är låg kommer under. Håll inne lagaknappen för att bli hel igen.',
     spawn: both([170, 640], [350, 640]),
@@ -67,7 +71,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Pärlbäraren', pearlHome: true,
+    name: 'Pärlbäraren', par: [1, 55], secret: [50, 320], pearlHome: true,
     tips: ['Tuss klipper ett runt bett ur Lapps sida. Snurra Lapp så att bettet blir en skål.', 'Ställ skålen under linjalens högra ände och knuffa ner pärlan.', 'Hoppa över nålarna, luta skålen över kanten och häll.'],
     text: 'Få pärlan till koppen. En klippt skål håller den på plats.',
     spawn: both([235, 640], [600, 640]),
@@ -86,7 +90,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Svampen',
+    name: 'Svampen', par: [4, 50], secret: [700, 262],
     tips: ['Klipp Tuss på mitten först. Den raka kanten kan sedan skära Lapp smal.', 'Skär Lapp från båda sidor, så blir Lapp en fot. Halva Tuss är hatten.'],
     text: 'En smal fot och en rund hatt. Vem blir vad?',
     spawn: both([240, 640], [480, 640]),
@@ -95,7 +99,7 @@ export const LEVELS = [
     hints: [{ x: 1106, y: 430, text: 'Gapet är smalt' }, { x: 380, y: 430, text: 'En halv Tuss klipper rakt!' }],
   },
   {
-    name: 'Nålsögat',
+    name: 'Nålsögat', par: [4, 60], secret: [700, 165],
     tips: ['Någon måste bli smal nog för hålet mellan tygtravarna.', 'En halv Tuss skär Lapp smal från två håll. Lapp hoppar ner och trycker, Tuss springer igenom.'],
     text: 'Dragkedjan är öppen så länge knappen hålls nere.',
     spawn: both([300, 540], [700, 500]),
@@ -109,7 +113,7 @@ export const LEVELS = [
     hints: [{ x: 499, y: 370, text: 'Smal som en nål?' }, { x: 1300, y: 570, text: 'Släpp in kompisen' }],
   },
   {
-    name: 'Nåla fast',
+    name: 'Nåla fast', par: [0, 55], secret: [800, 150],
     tips: ['Ställ dig på kompisens huvud. Kompisen hoppar och drar spaken rakt ner högst upp.', 'När kompisen sitter fast i luften hoppar du vidare upp på hyllan. Byt sedan roller.'],
     text: 'Dra styrspaken rakt ner för att nåla fast dig, även i luften!',
     spawn: both([640, 640], [900, 640]),
@@ -122,7 +126,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Måttbandet', pearlHome: true,
+    name: 'Måttbandet', par: [1, 40], secret: [1565, 430], pearlHome: true,
     tips: ['En springer åt vänster på måttbandet hela tiden. Den andra åker hiss.', 'Den som åker hiss måste vara låg. Klipp på mitten innan ni börjar.'],
     text: 'Spring på måttbandet så lyfter hissen.',
     spawn: both([560, 640], [715, 640]),
@@ -139,7 +143,7 @@ export const LEVELS = [
     hints: [{ x: 295, y: 500, text: 'Spring här!' }, { x: 900, y: 460, text: 'Åk med hissen' }, { x: 1090, y: 200, text: 'Lågt i tak' }],
   },
   {
-    name: 'Segelbåten',
+    name: 'Segelbåten', par: [4, 60], secret: [1545, 280],
     tips: ['Halva Tuss med den raka kanten uppåt är skrovet.', 'Snurra Tuss 45 grader och skär Lapp på snedden. Det tar två klipp.', 'Seglet ska stå ovanpå skrovet.'],
     text: 'Skrovet är runt undertill. Seglet är en trekant.',
     spawn: both([260, 640], [520, 640]),
@@ -148,7 +152,7 @@ export const LEVELS = [
     hints: [{ x: 400, y: 420, text: 'Räcker inte ett klipp? Ta två!' }],
   },
   {
-    name: 'Locket', pearlHome: true,
+    name: 'Locket', par: [1, 75], secret: [690, 215], pearlHome: true,
     tips: ['Gör en skål av Lapp och fånga båda pärlorna i den.', 'En håller knappen nere så att locket lyfter medan den andra häller.'],
     text: 'Två pärlor, en burk och ett lock som bara öppnas när någon trycker.',
     spawn: both([235, 640], [600, 640]),
@@ -167,7 +171,7 @@ export const LEVELS = [
     hints: [{ x: 1080, y: 570, text: 'Öppnar locket' }],
   },
   {
-    name: 'Ugglan',
+    name: 'Ugglan', par: [4, 65], secret: [50, 285],
     tips: ['Tuss är huvudet. Lapp är öronen bakom.', 'Snurra Lapp 45 grader och låt Tuss bita av de två nedersta hörnen.', 'Sista bettet tar Tuss mitt upptill på Lapp, så att det blir två spetsar.'],
     text: 'Runt huvud och två spetsiga örontofsar. Nedtill får inget sticka ut!',
     spawn: both([240, 640], [480, 640]),
@@ -176,7 +180,7 @@ export const LEVELS = [
     hints: [{ x: 1160, y: 410, text: 'Ho-hoo?' }, { x: 380, y: 420, text: 'Tuss klipper runda bett' }],
   },
   {
-    name: 'Ut ur lådan',
+    name: 'Ut ur lådan', par: [4, 95], secret: [110, 165],
     tips: ['Gör en smal Lapp som håller knappen i hålet medan Tuss går igenom.', 'Spring åt vänster på måttbandet så hålls dragkedjan öppen för kompisen.', 'Rid, hoppa och nåla fast för att nå hyllan. Knappen där startar hissen.'],
     text: 'Allt ni har lärt er på en gång. Ta er upp i ljuset!',
     spawn: both([110, 540], [380, 540]),
@@ -201,7 +205,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Hårtorken', theme: TABLE,
+    name: 'Hårtorken', par: [0, 40], secret: [1560, 110], theme: TABLE,
     tips: ['Ställ dig i blåsten så lyfter du. Styr åt sidan högst upp.', 'Är du klippt väger du för lite för att blåsten ska få tag i dig. Laga dig först.'],
     text: 'Ni är ute på sybordet! Blåsten lyfter den som är hel.',
     spawn: both([200, 640], [400, 640]),
@@ -211,7 +215,7 @@ export const LEVELS = [
     hints: [{ x: 750, y: 420, text: 'Uppåt!' }],
   },
   {
-    name: 'Lagom', theme: TABLE,
+    name: 'Lagom', par: [4, 50], secret: [50, 130], theme: TABLE,
     tips: ['Springan är smalare än ni. Skär bort en bit i sidan, men inte för mycket.', 'Skär bort ungefär en tredjedel. Blåsten orkar inte lyfta en halv figur.'],
     text: 'Smal nog för springan, men stor nog för blåsten.',
     spawn: both([200, 640], [430, 640]),
@@ -221,7 +225,7 @@ export const LEVELS = [
     hints: [{ x: 1200, y: 540, text: 'Halva räcker inte' }],
   },
   {
-    name: 'Granen', theme: TABLE,
+    name: 'Granen', par: [6, 80], secret: [1550, 280], theme: TABLE,
     tips: ['Lapp är själva granen och Tuss är stammen.', 'Klipp Tuss på mitten, skär Lapp på snedden med två klipp och laga sedan Tuss.', 'Använd Lapps långa raka kant för att skära Tuss smal från båda sidor.'],
     text: 'En bred gran på en smal stam, mitt emellan paketen.',
     spawn: both([240, 640], [480, 640]),
@@ -230,7 +234,7 @@ export const LEVELS = [
     hints: [{ x: 1156, y: 370, text: 'Tomten kommer snart' }],
   },
   {
-    name: 'Gungbrädan', theme: TABLE,
+    name: 'Gungbrädan', par: [0, 50], secret: [1560, 90], theme: TABLE,
     tips: ['Den som står längst ut väger mest. Var motvikt åt kompisen.', 'En står längst ut till vänster. Den andra går åt höger, men inte ända ut, och hoppar upp på hyllan.'],
     text: 'Var motvikt åt varandra så når ni hyllorna.',
     spawn: both([140, 640], [320, 640]),
@@ -240,7 +244,7 @@ export const LEVELS = [
     hints: [{ x: 800, y: 400, text: 'Längst ut väger mest' }],
   },
   {
-    name: 'Pärlfontänen', theme: TABLE,
+    name: 'Pärlfontänen', par: [0, 65], secret: [1490, 80], theme: TABLE,
     tips: ['Knuffa in pärlorna i blåsten, en från varje håll, så flyger de upp.', 'Flyg upp själv och knuffa pärlan åt höger när den svävar.'],
     text: 'Pärlor kan också flyga. Få båda till hyllan.',
     spawn: both([170, 640], [340, 640]),
@@ -251,7 +255,7 @@ export const LEVELS = [
     hints: [{ x: 1170, y: 230, text: 'Hit upp' }],
   },
   {
-    name: 'Flygfisken', theme: TABLE,
+    name: 'Flygfisken', par: [4, 75], secret: [1560, 130], theme: TABLE,
     tips: ['Tuss är hel och blir kroppen. Lapp blir stjärtfenan.', 'Skär Lapp på snedden med två klipp av en halv Tuss. Laga sedan Tuss.', 'En trekantig Lapp är för liten för blåsten, men kan åka på Tuss huvud.'],
     text: 'Fisken bor högt upp. Hur får ni dit stjärtfenan?',
     spawn: both([200, 640], [430, 640]),
@@ -261,7 +265,7 @@ export const LEVELS = [
     hints: [{ x: 350, y: 430, text: 'Klipp klart här nere' }],
   },
   {
-    name: 'Rullbanan', theme: TABLE, pearlHome: true,
+    name: 'Rullbanan', par: [0, 30], secret: [390, 150], theme: TABLE, pearlHome: true,
     tips: ['Ställ dig långt ut till höger så lutar brädan mot koppen.', 'Kompisen knuffar ner pärlan från linjalen. Hoppa när pärlan kommer rullande!'],
     text: 'Pärlan ska rulla över brädan. Hoppa när den kommer!',
     spawn: both([200, 520], [900, 480]),
@@ -272,7 +276,7 @@ export const LEVELS = [
     hints: [{ x: 1235, y: 560, text: 'Kopp' }, { x: 800, y: 400, text: 'Tippa åt höger' }],
   },
   {
-    name: 'Sista stygnet', theme: TABLE,
+    name: 'Sista stygnet', par: [1, 60], secret: [50, 130], theme: TABLE,
     tips: ['En skär sig lagom smal, flyger upp genom springan och trycker på knappen.', 'Knappen öppnar dragkedjan. Hoppa ner igen och gå igenom båda två.', 'Laga er och turas om att vara motvikt på gungbrädan.'],
     text: 'Blåst, springa, dragkedja och gungbräda. Nu syr ni ihop det!',
     spawn: both([420, 640], [600, 640]),
@@ -286,5 +290,154 @@ export const LEVELS = [
     boards: [{ x: 1130, y: 610, half: 270, th: 24, a0: 0 }],
     sequins: [{ x: 1500, y: 310 }, { x: 935, y: 228 }],
     hints: [{ x: 240, y: 560, text: 'Lagom smal' }, { x: 1130, y: 470, text: 'Motvikt!' }],
+  },
+  {
+    name: 'Garngungan', par: [0, 55], secret: [60, 90], theme: WARD,
+    tips: ['Hoppa mot öglan så tar du tag av dig själv. Styr fram och tillbaka för att få fart.', 'Hoppa igen för att släppa. Släpp när du är på väg uppåt, så flyger du längst.'],
+    text: 'Ni är inne i garderoben! Hoppa mot garnöglan, gunga och hoppa igen för att släppa.',
+    spawn: both([170, 640], [340, 640]),
+    solids: [floor(0, 600), floor(1040, 560), box(600, 760, 440, 160, 'wood'), box(0, 380, 270, 40, 'ruler'), box(1410, 380, 190, 40, 'ruler')],
+    hazards: [{ x: 606, y: 736, w: 428, h: 24 }],
+    yarns: [{ x: 770, y: 20, len: 430 }, { x: 1180, y: 20, len: 390 }],
+    sequins: [{ x: 1510, y: 310, who: 0 }, { x: 110, y: 310, who: 1 }],
+    hints: [{ x: 820, y: 670, text: 'Gunga över' }],
+  },
+  {
+    name: 'Lättast upp', par: [2, 80], secret: [800, 262], theme: WARD,
+    tips: ['Rullen snurrar bara när båda håller i varsin ögla.', 'Den som har mest filt kvar sjunker och drar upp den andra. Klipp den som ska upp.', 'Laga er och byt sedan roller. Hoppa när du är högst upp.'],
+    text: 'Håll i varsin ögla. Den tyngsta drar upp den lättaste!',
+    spawn: both([420, 640], [640, 640]),
+    solids: [floor()],
+    pulleys: [{ x: 800, y: 70, gap: 420, len: 345, max: 155 }],
+    sequins: [{ x: 590, y: 178, who: 0 }, { x: 1010, y: 178, who: 1 }],
+    hints: [{ x: 800, y: 560, text: 'Vem är lättast?' }],
+  },
+  {
+    name: 'Knapphålet', par: [0, 50], secret: [460, 70], theme: WARD,
+    tips: ['Gå rakt in i knapphålet. Du kommer ut ur det andra med samma färg.', 'Hålet i golvet leder till hyllan. Hoppa över det om du vill vidare åt höger.'],
+    text: 'Gå in i ett knapphål så kommer du ut ur det med samma färg.',
+    spawn: both([170, 640], [340, 640]),
+    solids: [floor(), box(760, 0, 80, 720, 'denim'), box(0, 330, 330, 40, 'ruler')],
+    holes: [
+      { x: 760, y: 636, nx: -1, ny: 0, w: 170, c: 0 }, { x: 840, y: 210, nx: 1, ny: 0, w: 170, c: 0 },
+      { x: 1310, y: 720, nx: 0, ny: -1, w: 170, c: 1 }, { x: 0, y: 190, nx: 1, ny: 0, w: 170, c: 1 },
+    ],
+    sequins: [{ x: 1520, y: 640, who: 0 }, { x: 270, y: 262, who: 1 }],
+    hints: [{ x: 560, y: 520, text: 'In här' }],
+  },
+  {
+    name: 'Magnetkranen', par: [1, 60], secret: [50, 335], theme: WARD, pearlHome: true,
+    tips: ['Den ena knappen slår på magneten, den andra kör kranen åt höger.', 'Till magnetknappen kommer bara den som är platt. Klipp någon på mitten.', 'Håll båda knapparna tills kranen är framme över koppen. Släpp då magneten.'],
+    text: 'Metallknappen ska över väggen och ner i koppen. Kör kranen tillsammans!',
+    spawn: both([280, 640], [440, 640]),
+    solids: [
+      floor(), box(0, 410, 200, 226, 'denim'), box(940, 330, 60, 390, 'denim'),
+      box(540, 470, 140, 30, 'ruler'), box(540, 450, 10, 20, 'tin'), box(670, 450, 10, 20, 'tin'),
+      box(1160, 590, 20, 130, 'tin'), box(1340, 590, 20, 130, 'tin'),
+    ],
+    movers: [{ x: 530, y: 90, w: 160, h: 70, dx: 650, dy: 0, speed: 0.006, back: 0.006, sw: [1], style: 'magnet' }],
+    magnets: [{ mv: 0, x: 80, y: 62, r: 480, s: 9500, sw: [0] }],
+    switches: [{ x: 90, y: F, w: 90, color: 0, sign: 'magnet' }, { x: 820, y: F, w: 100, color: 1, sign: 'kran' }],
+    objs: [{ x: 610, y: 443, r: 26, metal: 1 }],
+    cups: [{ x: 1180, y: 590, w: 160, h: 130 }],
+    hints: [{ x: 100, y: 370, text: 'Magnet' }, { x: 820, y: 580, text: 'Kör' }],
+  },
+  {
+    name: 'Ficklampan', par: [0, 60], secret: [1400, 180], theme: WARD, dark: 1,
+    tips: ['Tuss har lampan. Snurra Tuss för att lysa åt ett annat håll.', 'Lys på golvet framför Lapp, och på din egen väg innan du går.'],
+    text: 'Lampan har slocknat! Snurra Tuss för att lysa. Akta er för nålar i mörkret.',
+    spawn: both([110, 240], [110, 640]),
+    solids: [
+      floor(0, 400), box(400, 760, 180, 160, 'wood'), floor(580, 230), box(810, 760, 180, 160, 'wood'), floor(990, 610),
+      box(0, 330, 1130, 34, 'ruler'),
+    ],
+    hazards: [{ x: 406, y: 736, w: 168, h: 24 }, { x: 816, y: 736, w: 168, h: 24 }, { x: 1230, y: 700, w: 60, h: 20 }, { x: 430, y: 310, w: 60, h: 20 }, { x: 790, y: 310, w: 60, h: 20 }],
+    lamp: { who: 0 },
+    sequins: [{ x: 640, y: 210, who: 0 }, { x: 700, y: 610, who: 1 }, { x: 1080, y: 600, who: 1 }, { x: 1380, y: 600, who: 0 }, { x: 1530, y: 600, who: 1 }],
+  },
+  {
+    name: 'Fel storlek', par: [1, 70], secret: [440, 262], theme: WARD,
+    tips: ['Knapphålen är smala. En halv figur kommer igenom, men bara åt rätt håll.', 'Ligg platt för hålet i väggen och stå på högkant för hålet i golvet.', 'Den som kommer igenom öppnar dragkedjan för kompisen.'],
+    text: 'De här knapphålen är trånga. Bli smal och vänd dig rätt!',
+    spawn: both([230, 640], [390, 640]),
+    solids: [floor(), box(520, 0, 60, 420, 'denim'), box(1090, 0, 60, 420, 'denim')],
+    movers: [
+      { x: 525, y: 420, w: 50, h: 300, dx: 0, dy: -290, speed: 0.03, sw: [0], style: 'zip' },
+      { x: 1095, y: 420, w: 50, h: 300, dx: 0, dy: -290, speed: 0.03, sw: [1], style: 'zip' },
+    ],
+    holes: [
+      { x: 0, y: 680, nx: 1, ny: 0, w: 92, c: 0 }, { x: 580, y: 250, nx: 1, ny: 0, w: 92, c: 0 },
+      { x: 840, y: 720, nx: 0, ny: -1, w: 92, c: 1 }, { x: 1600, y: 300, nx: -1, ny: 0, w: 92, c: 1 },
+    ],
+    switches: [{ x: 1010, y: F, w: 90, latch: true, color: 0 }, { x: 1230, y: F, w: 90, latch: true, color: 1 }],
+    sequins: [{ x: 1380, y: 430, who: 0 }, { x: 1500, y: 430, who: 1 }],
+    hints: [{ x: 250, y: 500, text: 'Platt som en pannkaka' }, { x: 840, y: 560, text: 'På högkant' }],
+  },
+  {
+    name: 'Plus och minus', par: [0, 70], secret: [1560, 140], theme: WARD,
+    tips: ['Knuffa metallknappen till den röda magneten i golvet. Den fastnar där.', 'Trampa på minusknappen så stöts metallknappen upp till magneten i taket.', 'Knappen på hyllan stänger av takmagneten. Hjälp varandra upp dit.'],
+    text: 'Magneter drar, men de kan också stöta bort. Skjut upp metallknappen!',
+    spawn: both([420, 640], [260, 640]),
+    solids: [floor(), box(900, 0, 160, 80, 'magnet'), box(870, 420, 220, 40, 'ruler'), box(870, 330, 20, 90, 'tin'), box(1070, 330, 20, 90, 'tin'), box(1380, 430, 220, 40, 'ruler')],
+    magnets: [
+      { x: 740, y: 775, r: 620, s: -7600, s0: 1500, r0: 170, sw: [0], floor: 1 },
+      { x: 980, y: 80, r: 430, s: 0, s0: 9500, sw: [1] },
+    ],
+    switches: [{ x: 120, y: F, w: 100, color: 0, sign: 'minus' }, { x: 1520, y: 430, w: 90, color: 1, sign: 'magnet' }],
+    objs: [{ x: 535, y: 694, r: 26, metal: 1 }],
+    cups: [{ x: 890, y: 330, w: 180, h: 90 }],
+    hints: [{ x: 120, y: 570, text: 'Minus' }, { x: 1500, y: 300, text: 'Släpp' }],
+  },
+  {
+    name: 'Skuggtrappan', par: [0, 60], secret: [800, 40], theme: WARD, dark: 1,
+    tips: ['Det självlysande tyget bär bara när lampan lyser på det, och en kort stund till.', 'Snurra Tuss i lagom takt så att nästa trappsteg tänds innan Lapp hoppar.', 'Knappen på andra sidan släpper ut Tuss.'],
+    text: 'Självlysande tyg bär bara när det är upplyst. Lys upp vägen för Lapp!',
+    spawn: both([800, 640], [110, 640]),
+    solids: [
+      floor(0, 230), box(230, 760, 450, 160, 'wood'), floor(680, 240), box(920, 760, 420, 160, 'wood'), floor(1340, 260),
+      box(680, 380, 26, 340, 'tin'),
+      box(330, 588, 150, 26, 'glow', { lit: 1 }), box(500, 445, 150, 26, 'glow', { lit: 1 }), box(725, 305, 150, 26, 'glow', { lit: 1 }),
+      box(950, 445, 150, 26, 'glow', { lit: 1 }), box(1120, 588, 150, 26, 'glow', { lit: 1 }),
+    ],
+    hazards: [{ x: 236, y: 736, w: 438, h: 24 }, { x: 926, y: 736, w: 408, h: 24 }],
+    movers: [
+      { x: 894, y: 380, w: 26, h: 340, dx: 0, dy: -330, speed: 0.02, sw: [0], style: 'zip' },
+      { x: 920, y: 820, w: 420, h: 26, dx: 0, dy: -100, speed: 0.02, sw: [0], style: 'plank' },
+    ],
+    switches: [{ x: 1430, y: F, w: 90, latch: true, color: 0 }],
+    lamp: { who: 0, a0: Math.PI, half: 0.23, len: 620 },
+    sequins: [{ x: 1500, y: 600, who: 0 }, { x: 1530, y: 480, who: 1 }],
+  },
+  {
+    name: 'Nyckelhålet', par: [4, 80], secret: [50, 285], theme: WARD,
+    tips: ['Tuss är det runda i nyckelhålet. Lapp är kjolen under.', 'Halva Tuss, snurrad 15 grader, klipper Lapp snett från varje sida.', 'Knapphålet är trångt. Lägg er på sidan när ni går igenom och laga Tuss efteråt.'],
+    text: 'Dörren är låst! Bli nyckelhålet, men först måste ni igenom väggen.',
+    spawn: both([200, 640], [420, 640]),
+    solids: [floor(), box(800, 0, 70, 720, 'denim'), box(1140, 640, 300, 80, 'denim')],
+    holes: [{ x: 800, y: 655, nx: -1, ny: 0, w: 138, c: 0 }, { x: 870, y: 480, nx: 1, ny: 0, w: 138, c: 0 }],
+    target: { polys: [worldPts(tussPts(), 1290, 424, 0), skirt(1290, 640)], cov: 0.86, spill: 0.16 },
+    hints: [{ x: 400, y: 420, text: 'Klipp färdigt på den här sidan' }],
+  },
+  {
+    name: 'Ut genom dörren', par: [1, 85], secret: [1075, 40], theme: WARD, dark: 0.8,
+    tips: ['Gunga över nålarna i garnet. Lapp har lampan och kan lysa.', 'Bli smal och ta knapphålet i golvet på högkant. Knappen på andra sidan öppnar dragkedjan.', 'Lapp lyser på trappan medan Tuss klättrar. Knappen högst upp startar hissen.', 'Högst upp i hissen lyser Lapp på det översta trappsteget och hoppar över på det.'],
+    text: 'Garn, knapphål, lampa och mörker. Dörren står på glänt där uppe!',
+    spawn: both([80, 640], [195, 640]),
+    solids: [
+      floor(0, 270), box(270, 760, 370, 160, 'wood'), floor(640, 960), box(960, 0, 50, 420, 'denim'),
+      box(1170, 575, 150, 26, 'glow', { lit: 1 }), box(1340, 435, 150, 26, 'glow', { lit: 1 }), box(1170, 300, 150, 26, 'glow', { lit: 1 }),
+      box(1440, 210, 160, 40, 'ruler'),
+    ],
+    hazards: [{ x: 276, y: 736, w: 358, h: 24 }],
+    yarns: [{ x: 455, y: 20, len: 410 }],
+    movers: [
+      { x: 963, y: 420, w: 44, h: 300, dx: 0, dy: -290, speed: 0.03, sw: [0], style: 'zip' },
+      { x: 1040, y: 717.5, w: 110, h: 26, dx: 0, dy: -507.5, speed: 0.006, sw: [1], cycle: true, wait: 90, style: 'lift' },
+    ],
+    holes: [{ x: 855, y: 720, nx: 0, ny: -1, w: 92, c: 0 }, { x: 1010, y: 330, nx: 1, ny: 0, w: 92, c: 0 }],
+    glows: [[1540, 110, 330]],
+    switches: [{ x: 1530, y: F, w: 80, latch: true, color: 0 }, { x: 1560, y: 210, w: 60, latch: true, color: 1 }],
+    lamp: { who: 1, half: 0.24, len: 800 },
+    sequins: [{ x: 1500, y: 140, who: 0 }, { x: 1500, y: 40, who: 1 }],
   },
 ];

@@ -37,7 +37,7 @@ export class Session {
       this.seen.set(k, f);
       // samma händelse några rutor fel efter omräkning ska inte spelas två gånger
       let dup = false;
-      for (let d = 1; d <= 8 && !dup; d++) if (this.seen.has(f - d + e.t + e.i + (e.k === undefined ? '' : ':' + e.k)) && ['sequin', 'cup', 'win', 'swon', 'swoff', 'mover', 'land'].includes(e.t)) dup = true;
+      for (let d = 1; d <= 8 && !dup; d++) if (this.seen.has(f - d + e.t + e.i + (e.k === undefined ? '' : ':' + e.k)) && ['sequin', 'cup', 'win', 'swon', 'swoff', 'mover', 'land', 'grab', 'port', 'secret', 'lit'].includes(e.t)) dup = true;
       if (!dup) fresh.push(e);
     }
     if (this.seen.size > 600) for (const [k, v] of this.seen) if (v < f - 200) this.seen.delete(k);

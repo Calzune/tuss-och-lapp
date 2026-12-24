@@ -1,13 +1,14 @@
 import { buildLevel, initState, packState, unpackState, W, H, FPS, IN } from './sim.js';
-import { LEVELS } from './levels.js';
+import { LEVELS, WORLDS } from './levels.js';
 import { Session } from './session.js';
 import { Net, newCode, cleanCode, PROTO } from './net.js';
 import { Input } from './input.js';
 import { Renderer, portrait } from './render.js';
+import { HATS, FABRICS, cleanLook } from './looks.js';
 import { audioInit, sfx, setSound, soundOn } from './audio.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
-const VERSION = 2; // höj när simuleringen eller banorna ändras
+const VERSION = 3; // höj när simuleringen eller banorna ändras
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('tl-' + k)); return v === null ? d : v; } catch (e) { return d; } },
@@ -15,7 +16,7 @@ const store = {
 };
 
 let net = null, ses = null, level = 0, mode = null, me = 0, hostIs = 0, epoch = 0;
-let acc = 0, last = 0, playing = false, winShown = false, stallT = 0, lastSend = 0, resyncAt = 0, titleT = 0, frozen = 0, cuts = 0, peerHere = false, tipN = 0, nudged = false;
+let acc = 0, last = 0, playing = false, winShown = false, stallT = 0, lastSend = 0, resyncAt = 0, titleT = 0, frozen = 0, peerHere = false, tipN = 0, nudged = false;
 const game = $('#game'), rend = new Renderer($('#cv'));
 let touchUI = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const portraitView = () => innerHeight > innerWidth;
@@ -55,6 +56,51 @@ let wl = null;
 async function wake() { try { if (navigator.wakeLock && document.visibilityState === 'visible') wl = await navigator.wakeLock.request('screen'); } catch (e) { /* stöds inte */ } void wl; }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && playing) wake(); last = 0; });
 
+// ---------- Stjärnor och klädskåp ----------
+// Tre stjärnor per bana: 1 = få klipp, 2 = bra tid, 4 = den gömda knappen
+const count = (b) => (b & 1) + ((b >> 1) & 1) + ((b >> 2) & 1);
+const starsOf = (i) => store.get('stars', {})[i] | 0;
+const total = () => { const s = store.get('stars', {}); return LEVELS.reduce((n, _, i) => n + count(s[i] | 0), 0); };
+{ // tidsstjärnor för banor som klarades innan stjärnorna fanns
+  const best = store.get('best', {}), st = store.get('stars', {}); let ch = false;
+  LEVELS.forEach((l, i) => { if (best[i] && best[i] <= l.par[1] && !(st[i] & 2)) { st[i] = st[i] | 2; ch = true; } });
+  if (ch) store.set('stars', st);
+}
+const pairLook = (l) => [cleanLook(l && l[0]), cleanLook(l && l[1])];
+let myLook = pairLook(store.get('look', null)), theirLook = pairLook(null), dressWho = 0, dressT = 0, dressFrom = null;
+const secs = (t) => (t >= 60 ? `${Math.floor(t / 60)} min${t % 60 ? ` ${t % 60} s` : ''}` : `${t} s`);
+const cutGoal = (n) => (n ? `Högst ${n} klipp` : 'Inga klipp');
+function dressUp() { rend.looks = mode === 'solo' ? myLook : [0, 1].map((i) => (i === me ? myLook[i] : theirLook[i])); }
+function starRow(box, got, sub) { // tre stjärnor med mål under
+  const [c, t] = LEVELS[level].par; box.textContent = '';
+  [cutGoal(c), `Högst ${secs(t)}`, 'Gömda knappen'].forEach((txt, k) => {
+    const d = document.createElement('div'), i = document.createElement('i'), b = document.createElement('b'), n = document.createElement('span');
+    d.className = got & (1 << k) ? 'on' : ''; i.textContent = '★'; i.style.animationDelay = `${0.15 + k * 0.22}s`; b.textContent = txt; n.textContent = sub ? sub[k] : ''; d.append(i, b); if (sub) d.append(n); box.append(d);
+  });
+}
+function openDress() {
+  const el = $('#o-dress'); (playing ? game : document.body).append(el);
+  dressFrom = playing ? 'o-pause' : null; if (playing) dressWho = me;
+  drawDress(); if (playing) overlay('o-dress'); else el.hidden = false;
+}
+function closeDress() { $('#o-dress').hidden = true; if (dressFrom) overlay(winShown ? 'o-win' : dressFrom); }
+function drawDress() {
+  const n = total();
+  $('#starSum').textContent = `${n} av ${LEVELS.length * 3}`;
+  for (const b of $$('#o-dress [data-fig]')) b.setAttribute('aria-pressed', String(+b.dataset.fig === dressWho));
+  [['#hats', HATS, 0], ['#fabs', FABRICS, 1]].forEach(([id, list, slot]) => {
+    const box = $(id); box.textContent = '';
+    list.forEach((q, k) => {
+      const b = document.createElement('button'), c = document.createElement('canvas'), t = document.createElement('span'), open = n >= q.need;
+      b.className = 'item'; b.disabled = !open; b.setAttribute('aria-pressed', String(myLook[dressWho][slot] === k));
+      t.textContent = open ? q.name : `★ ${q.need}`; if (!open) b.setAttribute('aria-label', `${q.name}, låses upp vid ${q.need} stjärnor`);
+      b.append(c, t); box.append(b);
+      b.onclick = () => { sfx.click(); myLook[dressWho] = myLook[dressWho].slice(); myLook[dressWho][slot] = k; store.set('look', myLook); dressUp(); if (net) net.send({ t: 'look', l: myLook }); for (const o of box.children) o.setAttribute('aria-pressed', String(o === b)); };
+      portrait(c, dressWho, 1, false, slot ? [0, k] : [k, 0], true);
+    });
+  });
+}
+
 // ---------- Starta banor ----------
 const nextLevel = () => Math.min(LEVELS.length - 1, store.get('cleared', 0));
 
@@ -65,13 +111,13 @@ function begin(m) { // m: {level, e, hostIs, st}
   const state = m.st ? unpackState(m.st) : initState(world, level);
   ses = new Session({ world, state, me, solo: mode === 'solo', epoch, onEvents: events });
   acc = 0; winShown = false; stallT = 0; frozen = 0;
-  if (!m.st) { cuts = 0; titleT = 6; tipN = 0; nudged = false; }
+  if (!m.st) { titleT = 6; tipN = 0; nudged = false; }
   $('#title').classList.remove('tip'); $('#says').hidden = true; $('#sayBtn').hidden = mode === 'solo';
   $('#title b').textContent = `${level + 1}. ${LEVELS[level].name}`; $('#title span').textContent = LEVELS[level].text;
   $('#menu').hidden = true; game.hidden = false; playing = true; input.on = true; document.body.classList.add('playing');
   $('.swap').hidden = mode !== 'solo'; $('#net').hidden = mode === 'solo'; $('[data-act=roles]').hidden = mode === 'solo';
   overlay(null); $('#wait').hidden = true;
-  layout(); rend.setWorld(world);
+  layout(); rend.setWorld(world); dressUp();
 }
 // Värden bestämmer, gästen ber om lov
 function request(what, lv) {
@@ -99,10 +145,10 @@ const STATUS = {
 };
 function connect(role, code) {
   if (net) net.close();
-  mode = role; peerHere = false; ses = null; epoch = 0; hostIs = 0;
+  mode = role; peerHere = false; theirLook = pairLook(null); ses = null; epoch = 0; hostIs = 0;
   net = new Net({
     onStatus(s) { const e = $(role === 'host' ? '#hostStatus' : '#joinStatus'); e.textContent = STATUS[s] || ''; },
-    onOpen() { net.send({ t: 'hello', v: VERSION, p: PROTO }); },
+    onOpen() { net.send({ t: 'hello', v: VERSION, p: PROTO }); net.send({ t: 'look', l: myLook }); },
     onMsg: message,
     onFast(p) { if (ses && p.epoch === ses.epoch) ses.onRemote(p.start, p.list, p.ack, performance.now(), net.rtt / 2); },
   });
@@ -144,6 +190,7 @@ function message(m) {
   else if (m.t === 'ping') { rend.mark(m.x, m.y, 1 - me); sfx.ping(); }
   else if (m.t === 'say') { const k = m.k & 3; rend.say(1 - me, k); sfx.say(1 - me); }
   else if (m.t === 'tip') { if (ses && m.level === level) showTip(Math.max(1, Math.min(LEVELS[level].tips.length, m.n | 0))); }
+  else if (m.t === 'look') { theirLook = pairLook(m.l); dressUp(); }
   else if (m.t === 'bye') { toast('Kompisen lämnade spelet.'); }
 }
 
@@ -151,7 +198,8 @@ function message(m) {
 function events(list) {
   for (const e of list) {
     rend.onEvent(e);
-    if (e.t === 'cut') { cuts++; if (navigator.vibrate && 1 - e.i === me) navigator.vibrate(35); }
+    if (e.t === 'cut' && navigator.vibrate && 1 - e.i === me) navigator.vibrate(35);
+    if (e.t === 'secret') toast('Ni hittade den gömda knappen!');
     const f = sfx[e.t];
     if (f) f(e.i);
   }
@@ -180,7 +228,7 @@ function loop(now) {
   const linked = mode === 'solo' || (net && net.live);
   acc += dt * FPS * ses.rate();
   if (acc > 6) acc = 6;
-  if (mode === 'solo' && !$('#o-pause').hidden) acc = 0;
+  if (mode === 'solo' && $$('.ov').some((o) => !o.hidden && o.id !== 'o-win')) acc = 0;
   let stalled = false;
   while (acc >= 1) {
     const paused = $$('.ov').some((o) => !o.hidden);
@@ -203,6 +251,7 @@ function loop(now) {
   stallT = stalled ? stallT + dt : 0;
   const w = $('#wait'), sw = stallT > 0.7;
   if (w.hidden === sw) w.hidden = !sw;
+  if (!$('#o-dress').hidden) drawMenu(now);
   titleT -= dt; $('#title').classList.toggle('min', titleT <= 0);
   if (!nudged && !ses.s.win && ses.s.f > FPS * 100) { nudged = true; if (!tipN) toast('Kör ni fast? Tips finns i pausmenyn.'); }
 
@@ -213,12 +262,19 @@ function loop(now) {
 function won() {
   winShown = true;
   const done = Math.max(store.get('cleared', 0), level + 1); store.set('cleared', done);
-  const sec = Math.round((ses.s.f - ses.s.win) / FPS), best = store.get('best', {}), prev = best[level];
+  const sec = Math.round((ses.s.f - ses.s.win) / FPS), best = store.get('best', {}), prev = best[level], [pc, pt] = LEVELS[level].par, nc = ses.s.nc;
   if (!prev || sec < prev) { best[level] = sec; store.set('best', best); }
-  const lastOne = level === LEVELS.length - 1;
-  $('#winTitle').textContent = lastOne ? 'Sista stygnet sytt!' : level === 11 ? 'Ute ur lådan!' : ['Snyggt klippt!', 'Bra jobbat!', 'Sytt och klart!', 'Vilket team!'][level % 4];
-  const t = sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec} s`;
-  $('#winText').textContent = `${lastOne ? 'Ni klarade alla 20 banor. ' : level === 11 ? 'Nu väntar sybordet med åtta banor till. ' : ''}${t}, ${cuts} klipp.${prev && sec < prev ? ' Nytt rekord!' : ''}`;
+  const before = total(), st = store.get('stars', {}), got = (nc <= pc ? 1 : 0) | (sec <= pt ? 2 : 0) | (ses.s.sk ? 4 : 0);
+  st[level] = (st[level] | 0) | got; store.set('stars', st);
+  const after = total(), lastOne = level === LEVELS.length - 1;
+  const world = WORLDS.findIndex(([, a]) => a === level + 1);
+  $('#winTitle').textContent = lastOne ? 'Ni är ute!' : world > 0 ? ['', 'Ute ur lådan!', 'Hela bordet klart!'][world] : ['Snyggt klippt!', 'Bra jobbat!', 'Sytt och klart!', 'Vilket team!'][level % 4];
+  const msg = lastOne ? `Ni klarade alla ${LEVELS.length} banor.` : world === 1 ? 'Nu väntar sybordet med åtta banor till.' : world === 2 ? 'Nu väntar garderoben med tio banor till.' : prev && sec < prev ? 'Nytt rekord på tiden!' : '';
+  const fresh = [...HATS, ...FABRICS].filter((q) => q.need > before && q.need <= after).map((q) => q.name.toLowerCase());
+  $('#winText').textContent = [msg, fresh.length ? `Nytt i klädskåpet: ${fresh.join(' och ')}!` : ''].filter(Boolean).join(' ');
+  $('#winText').hidden = !$('#winText').textContent;
+  starRow($('#winStars'), starsOf(level), [`${nc} klipp`, secs(sec), ses.s.sk ? 'Hittad!' : starsOf(level) & 4 ? 'Hittad förut' : 'Inte hittad']);
+  [0, 1, 2].filter((k) => got & (1 << k)).forEach((k, n) => setTimeout(() => sfx.star(n), 150 + k * 220));
   $('[data-act=next]').hidden = lastOne;
   overlay('o-win');
 }
@@ -226,9 +282,17 @@ function levelList() {
   const max = store.get('cleared', 0), box = $('#levels');
   box.textContent = '';
   LEVELS.forEach((l, i) => {
-    const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span');
+    const w = WORLDS.findIndex(([, a]) => a === i);
+    if (w >= 0) {
+      const h = document.createElement('h3'), e = document.createElement('span'), end = w + 1 < WORLDS.length ? WORLDS[w + 1][1] : LEVELS.length;
+      let sum = 0; for (let k = i; k < end; k++) sum += count(starsOf(k));
+      h.textContent = WORLDS[w][0]; e.textContent = `★ ${sum} av ${(end - i) * 3}`; h.append(e); box.append(h);
+    }
+    const b = document.createElement('button'), n = document.createElement('b'), s = document.createElement('span'), z = document.createElement('i'), got = starsOf(i);
+    for (let k = 0; k < 3; k++) { const q = document.createElement('u'); q.textContent = '★'; if (got & (1 << k)) q.className = 'on'; z.append(q); }
+    z.setAttribute('aria-label', `${count(got)} av 3 stjärnor`);
     b.className = 'lv' + (i < max ? ' done' : '') + (i === level ? ' now' : '');
-    n.textContent = i + 1; s.textContent = l.name; b.append(n, s);
+    n.textContent = i + 1; s.textContent = l.name; s.append(z); b.append(n, s);
     b.disabled = i > max + 1; // en bana går alltid att hoppa över
     b.onclick = () => { sfx.click(); request('level', i); overlay(null); };
     box.append(b);
@@ -240,7 +304,7 @@ let menuT = 0;
 function drawMenu(now) {
   if (now - menuT < 30) return;
   menuT = now;
-  for (const c of $$('.scr:not([hidden]) canvas[data-who]')) portrait(c, +c.dataset.who, now / 1000, (now / 1000) % 7 > 5.6);
+  for (const c of $$('.scr:not([hidden]) canvas[data-who], #o-dress:not([hidden]) canvas[data-who]')) portrait(c, +c.dataset.who, now / 1000, (now / 1000) % 7 > 5.6, myLook[+c.dataset.who]);
 }
 const inviteUrl = (c) => `${location.origin}${location.pathname}?rum=${c}`;
 // Rummet överlever att mobilen laddar om sidan medan man är i en annan app och skickar länken
@@ -285,7 +349,9 @@ const act = {
   again() { request('level', level); },
   roles() { request('roles', level); },
   tip() { const n = (tipN % LEVELS[level].tips.length) + 1; overlay(null); showTip(n); if (net) net.send({ t: 'tip', n, level }); },
-  levels() { levelList(); overlay('o-levels'); },
+  levels() { levelList(); overlay('o-levels'); const n = $('#levels .now'); if (n) n.scrollIntoView({ block: 'center' }); },
+  dress: openDress,
+  undress: closeDress,
   resume() { overlay(winShown ? 'o-win' : null); },
   leave() { if (net) net.send({ t: 'bye' }); setTimeout(go.home, 60); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
 };
@@ -297,11 +363,14 @@ document.addEventListener('click', (e) => {
   if (b.dataset.go) go[b.dataset.go](); else act[b.dataset.act]();
 });
 for (const t of ['pointerdown', 'touchend', 'keydown']) addEventListener(t, audioInit, { passive: true });
-$('#pauseBtn').addEventListener('click', () => { $('#says').hidden = true; overlay('o-pause'); });
+const pause = () => { $('#says').hidden = true; starRow($('#goals'), starsOf(level) | (ses && ses.s.sk ? 4 : 0)); overlay('o-pause'); };
+$('#pauseBtn').addEventListener('click', pause);
+for (const b of $$('#o-dress [data-fig]')) b.addEventListener('click', () => { dressWho = +b.dataset.fig; sfx.click(); drawDress(); });
 $('#sayBtn').addEventListener('click', () => { const s = $('#says'); s.hidden = !s.hidden; $('#sayBtn').setAttribute('aria-expanded', String(!s.hidden)); });
 $('#says').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) say(+b.dataset.say); });
 addEventListener('keydown', (e) => { if (playing && mode !== 'solo' && /^Digit[1-4]$/.test(e.code) && e.target.tagName !== 'INPUT') say(+e.code[5] - 1);
-  if (e.code === 'Escape' && playing) { if ($('#o-pause').hidden) overlay('o-pause'); else act.resume(); } });
+  if (e.code === 'Escape' && !$('#o-dress').hidden) { closeDress(); return; }
+  if (e.code === 'Escape' && playing) { if ($('#o-pause').hidden) pause(); else act.resume(); } });
 $('#codeIn').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); act.join(); } });
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault());

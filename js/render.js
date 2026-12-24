@@ -1,6 +1,8 @@
 // Ritar spelvärlden: en skärmatta i en sylåda, med figurer av filt.
 import { W, H, BASE, moverPos } from './sim.js';
 import { distToPoly2, pointInPoly } from './geom.js';
+import { bodyColor, drawFabric, drawHat } from './looks.js';
+import { PAIR, clothes, buttonhole, magnetBlock, sign, yarns, fields, floorMagnet, crane, plank, metalButton, glows, torch, Dark, secretButton } from './props.js';
 
 export const COL = { tuss: '#33c9b0', tussD: '#167f70', lapp: '#ff7d6c', lappD: '#bb423f', gold: '#ffcb47', mat: '#34436a', chalk: '#f4f1e8' };
 const BODY = [COL.tuss, COL.lapp], DARK = [COL.tussD, COL.lappD];
@@ -75,7 +77,7 @@ export class Renderer {
     this.felt = this.g.createPattern(feltTile(), 'repeat');
     this.hatch = this.g.createPattern(tile(12, 12, (g) => { g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); for (let k = -12; k <= 12; k += 6) { g.moveTo(k, 12); g.lineTo(k + 12, 0); } g.stroke(); }), 'repeat');
     this.look = [0, 1].map(() => ({ x: 0, sq: 0, sqv: 0, shock: 0, joy: 0, blink: 2 + Math.random() * 3, fx: 0, fy: 0, fr: 40, bob: 0 }));
-    this.beltOff = []; this.swv = []; this.time = 0; this.quality = 2; this.slow = 0; this.shake = 0;
+    this.looks = [[0, 0], [0, 0]]; this.night = new Dark(); this.beltOff = []; this.swv = []; this.time = 0; this.quality = 2; this.slow = 0; this.shake = 0;
   }
 
   resize(w, h, touch = this.touch) {
@@ -119,19 +121,24 @@ export class Renderer {
       g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(a ? a : b - 0, y0, 0, 0);
     }
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, y0, 10, y1 - y0); g.fillRect(W - 10, y0, 10, y1 - y0);
+    if (this.world.hooks.length || this.world.holes.length || this.world.magnets.length || this.world.lamp || L.closet) clothes(g);
     if (this.world.target) this.targetBase(g);
     for (const c of L.cups || []) this.cupBack(g, c);
     // hinder
     for (const s of L.solids) {
-      if (s.style === 'belt') continue;
+      if (s.style === 'belt' || s.lit) continue;
       const h = s.y >= 700 ? y1 - s.y : s.h, y = s.y <= 0 ? y0 : s.y, hh = s.y <= 0 ? s.y + s.h - y0 : h;
       if (s.style !== 'wood') { g.fillStyle = 'rgba(8,10,30,.28)'; g.fillRect(s.x + 7, y + 9, s.w, hh); }
       if (s.style === 'wood') this.wood(g, s.x, y, s.w, hh, false);
       else if (s.style === 'gift') this.gift(g, s.x, y, s.w, hh);
       else if (s.style === 'ruler') this.ruler(g, s.x, y, s.w, hh);
       else if (s.style === 'tin') this.tin(g, s.x, y, s.w, hh);
+      else if (s.style === 'magnet') magnetBlock(g, s.x, y, s.w, hh);
       else this.folds(g, s.x, y, s.w, hh);
     }
+    for (const h of this.world.holes) buttonhole(g, h);
+    for (const m of this.world.magnets) if (m.floor) floorMagnet(g, m);
+    for (const q of this.world.switches) if (q.sign) sign(g, q);
     for (const h of L.hazards || []) this.needles(g, h);
     for (const f of L.fans || []) this.dryer(g, f);
     // krittexter
@@ -241,7 +248,7 @@ export class Renderer {
     g.lineJoin = 'round';
     for (const p of this.world.tp) { g.strokeStyle = COL.chalk; g.lineWidth = 9; g.setLineDash([15, 10]); g.stroke(p); }
     g.setLineDash([]);
-    for (const p of this.world.tp) { g.fillStyle = this.world.def.theme ? '#7a6193' : '#51618c'; g.fill(p); }
+    for (const p of this.world.tp) { g.fillStyle = { '#57406f': '#7a6193', '#2f5148': '#4f8172' }[this.world.def.theme] || '#51618c'; g.fill(p); }
     if (this.world.target.deco === 'owl') {
       const [x, y] = this.world.target.at; g.strokeStyle = 'rgba(244,241,232,.5)'; g.lineWidth = 4;
       for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 25, y - 8, 19, 0, TAU); g.stroke(); g.fillStyle = 'rgba(244,241,232,.5)'; g.beginPath(); g.arc(x + s * 25, y - 8, 6, 0, TAU); g.fill(); }
@@ -259,8 +266,8 @@ export class Renderer {
       // den bortklippta biten: gamla formen minus det som blev kvar syns som fallande filt
       const loc = [];
       for (let k = 0; k < e.by.length; k += 2) { const dx = e.by[k] - e.x, dy = e.by[k + 1] - e.y; loc.push(c * dx + s * dy, -s * dx + c * dy); }
-      P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 120, vy: -170, w: (Math.random() - 0.5) * 3, sh: vis(e.old, v).path, by: poly(loc), i: v, l: 1.1, t: 0 });
-      for (const q of e.scraps) P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 300, vy: -240, w: (Math.random() - 0.5) * 6, sh: poly(q), i: v, l: 1.1, t: 0 });
+      P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 120, vy: -170, w: (Math.random() - 0.5) * 3, sh: vis(e.old, v).path, by: poly(loc), i: v, col: bodyColor(this.looks[v][1], v), l: 1.1, t: 0 });
+      for (const q of e.scraps) P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 300, vy: -240, w: (Math.random() - 0.5) * 6, sh: poly(q), i: v, col: bodyColor(this.looks[v][1], v), l: 1.1, t: 0 });
       puff(e.x, e.y, 12, BODY[v]);
     } else if (e.t === 'mend' || e.t === 'undo') { this.look[e.i].joy = 0.8; puff(e.x, e.y, 10, '#fff', 180); this.look[e.i].sqv = 5; }
     else if (e.t === 'sequin') { puff(e.x, e.y, 16, COL.gold); this.look[e.i].joy = 1; }
@@ -269,6 +276,10 @@ export class Renderer {
     else if (e.t === 'land') { this.look[e.i].sqv = Math.min(7, e.v / 110); if (e.v > 600) puff(e.x, e.y + 50, 4, 'rgba(255,255,255,.6)', 120); }
     else if (e.t === 'jump') this.look[e.i].sqv = -4;
     else if (e.t === 'miss') this.look[e.i].shock = 0.25;
+    else if (e.t === 'grab') { this.look[e.i].joy = 0.6; puff(e.x, e.y, 6, '#f49a5c', 140); }
+    else if (e.t === 'port') { const h = this.world.holes.find((q) => q.x === e.tx && q.y === e.ty), col = PAIR[h ? h.c % PAIR.length : 0]; puff(e.x, e.y, 12, col, 220); puff(e.tx, e.ty, 14, col, 300); if (e.i < 2) this.look[e.i].joy = 0.8; }
+    else if (e.t === 'secret') { puff(e.x, e.y, 34, '#ffd95e', 380); this.look[0].joy = this.look[1].joy = 1.5; }
+    else if (e.t === 'lit') puff(e.x, e.y, 5, '#8df5b0', 110);
     else if (e.t === 'win') {
       for (let k = 0; k < 90; k++) P.push({ k: 'conf', x: Math.random() * W, y: -40 - Math.random() * 500, vx: (Math.random() - 0.5) * 80, vy: 160 + Math.random() * 180, a: Math.random() * TAU, w: (Math.random() - 0.5) * 8, r: 9 + Math.random() * 9, col: FOLD[k % FOLD.length], b: k % 3, l: 6, t: 0 });
       this.look[0].joy = this.look[1].joy = 8;
@@ -300,7 +311,9 @@ export class Renderer {
     // knappar
     w.switches.forEach((q, k) => { this.swv[k] += ((s1.sw[k] ? 1 : 0) - this.swv[k]) * Math.min(1, dt * 18); this.button(g, q, this.swv[k]); });
     // rörliga delar
-    w.movers.forEach((m, k) => { const [x, y] = moverPos(m, mix(s0.mv[k].t, s1.mv[k].t)); this.mover(g, m, x, y); });
+    const mvp = w.movers.map((m, k) => moverPos(m, mix(s0.mv[k].t, s1.mv[k].t)));
+    if (w.magnets.length) fields(g, w, s1, mvp, T);
+    w.movers.forEach((m, k) => this.mover(g, m, mvp[k][0], mvp[k][1]));
     // mål: hur väl mönstret är fyllt
     if (w.target) {
       const ok = s1.fill >= w.target.cov && s1.spill <= w.target.spill;
@@ -315,16 +328,20 @@ export class Renderer {
     });
     // pärlor bakom figurernas framkant, paljetter framför
     w.sequins.forEach((q, k) => { if (!s1.sq[k]) this.sequin(g, q, T + k); });
+    if (w.hooks.length) yarns(g, w, s1, pos, T, (k) => mix(s0.pu[k].o, s1.pu[k].o));
     const order = me === 1 ? [0, 1] : [1, 0];
     for (const i of order) this.char(g, i, pos[i], dt, T, i === me);
     if (w.target && !s1.win && s1.fill > 0.25) this.spill(g, w, pos);
     this.overlap(g, pos, order);
-    s1.ob.forEach((o, j) => { const p = s0.ob[j], far = Math.abs(p.x - o.x) + Math.abs(p.y - o.y) > 200; this.pearl(g, (far ? o.x : mix(p.x, o.x)) + fixO[j][0], (far ? o.y : mix(p.y, o.y)) + fixO[j][1], w.objs[j].r, o.a); });
+    s1.ob.forEach((o, j) => { const p = s0.ob[j], far = Math.abs(p.x - o.x) + Math.abs(p.y - o.y) > 200; this.pearl(g, (far ? o.x : mix(p.x, o.x)) + fixO[j][0], (far ? o.y : mix(p.y, o.y)) + fixO[j][1], w.objs[j].r, o.a, w.objs[j].metal); });
     // målad överkant så man ser mönstret även när man står i det
     if (w.target && !s1.win) {
       g.globalAlpha = 0.5; g.strokeStyle = COL.chalk; g.lineWidth = 2.5; g.setLineDash([8, 8]); for (const p of w.tp) g.stroke(p); g.setLineDash([]); g.globalAlpha = 1;
       if (s1.fill > 0.25) this.gauge(g, w.target, s1);
     }
+    if (w.def.dark) { const vx = -this.ox / this.k - 2, vy = -this.oy / this.k - 2; this.night.draw(g, w, s1, pos, T, { x0: vx, y0: vy, x1: W - vx, y1: H - vy }); }
+    if (w.lits.length) glows(g, w, s1, T);
+    secretButton(g, s1, w.def.secret, T);
     this.bubbles(g, pos, dt);
     if (me >= 0 && !s1.win && !this.says[me]) this.arrow(g, pos[me], me, T, opts);
     this.particles(g, dt);
@@ -346,9 +363,11 @@ export class Renderer {
     g.save(); g.translate(8, 11); g.rotate(p.a + tilt); g.fillStyle = 'rgba(8,10,30,.26)'; g.fill(v.path); g.restore();
     g.save(); g.translate(0, 5); g.rotate(p.a + tilt); g.fillStyle = DARK[i]; g.fill(v.path); g.restore();
     g.save(); g.rotate(p.a + tilt);
-    g.fillStyle = BODY[i]; g.fill(v.path);
+    const [hatId, fab] = this.looks[i];
+    g.fillStyle = bodyColor(fab, i); g.fill(v.path);
     g.save(); g.clip(v.path);
-    if (i === 0) { // Tuss: broderad snurra
+    if (fab) drawFabric(g, fab, i, T);
+    else if (i === 0) { // Tuss: broderad snurra
       g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 5; g.setLineDash([9, 8]); g.lineCap = 'round';
       g.beginPath(); for (let k = 0; k < 60; k++) { const a = k * 0.27, r = 8 + k * 0.92; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.stroke(); g.setLineDash([]);
     } else { // Lapp: rutigt tyg
@@ -356,11 +375,12 @@ export class Renderer {
       g.fillStyle = 'rgba(120,20,40,.13)'; for (const q of [-23, 23]) { g.fillRect(q - 3, -80, 6, 160); g.fillRect(-80, q - 3, 160, 6); }
     }
     g.fillStyle = this.felt; g.fillRect(-120, -120, 240, 240);
+    if (fab) { g.strokeStyle = BODY[i]; g.lineWidth = 13; g.stroke(v.path); } // kanten visar alltid vem det är
     g.restore();
     g.lineCap = 'round'; g.strokeStyle = i ? '#ffe1b8' : '#e9fff6'; g.lineWidth = 2.6; g.stroke(v.stitch);
     g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.6; g.stroke(v.raw);
     // kännetecken: Tuss garntofs, Lapps etikett
-    if (i === 0 && !JUL && pointInPoly(c.sh.p, 0, -66)) {
+    if (i === 0 && !JUL && !hatId && pointInPoly(c.sh.p, 0, -66)) {
       g.strokeStyle = '#ffcb47'; g.lineWidth = 5;
       for (const q of [-1, 0, 1]) { g.beginPath(); g.moveTo(q * 3, -68); g.quadraticCurveTo(q * 7, -88, q * 17 + Math.sin(T * 3 + q) * 2, -92 + Math.abs(q) * 5); g.stroke(); }
     }
@@ -372,9 +392,14 @@ export class Renderer {
     // ansikte (alltid rättvänt)
     const ca = Math.cos(p.a), sa = Math.sin(p.a), k = Math.min(1, dt * 14);
     L.fx += (v.fx - L.fx) * k; L.fy += (v.fy - L.fy) * k; L.fr += (v.fr - L.fr) * k;
-    this.face(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy, L.fr, c, L, dt, i);
-    if (JUL) this.hat(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy - L.fr * 0.62, L.fr, T + i);
+    const fx = ca * L.fx - sa * L.fy, fy = sa * L.fx + ca * L.fy, pale = fab === 4;
+    if (fab > 1) { g.fillStyle = pale ? 'rgba(255,255,255,.55)' : BODY[i]; g.globalAlpha = 0.82; g.beginPath(); g.ellipse(fx, fy + L.fr * 0.04, L.fr * 0.86, L.fr * 0.68, 0, 0, TAU); g.fill(); g.globalAlpha = 1; }
+    this.face(g, fx, fy, L.fr, c, L, dt, i);
+    if (hatId) drawHat(g, hatId, i, fx, fy, L.fr, T);
+    else if (JUL) this.hat(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy - L.fr * 0.62, L.fr, T + i);
     if (c.pin) this.pin(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy - L.fr * 0.9);
+    const lamp = this.world && this.world.lamp;
+    if (lamp && lamp.who === i && !this.still) torch(g, p.a + lamp.a0, 60);
     if (c.mt > 2 && c.mt < 18) { g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 92, -Math.PI / 2, -Math.PI / 2 + (TAU * c.mt) / 18); g.stroke(); }
     g.restore();
   }
@@ -496,13 +521,20 @@ export class Renderer {
     const col = q.who === undefined ? COL.gold : BODY[q.who], dk = q.who === undefined ? '#c98a17' : DARK[q.who];
     g.save(); g.translate(q.x, q.y + Math.sin(T * 2) * 3); g.scale(sx, 1);
     g.fillStyle = 'rgba(255,255,255,.16)'; g.beginPath(); g.arc(0, 0, r + 9, 0, TAU); g.fill();
-    g.fillStyle = dk; g.beginPath(); g.arc(0, 2.5, r, 0, TAU); g.fill();
-    g.fillStyle = col; g.beginPath(); for (let k = 0; k < 24; k++) { const a = (k / 24) * TAU, rr = r * (k % 2 ? 0.93 : 1.04); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, r * 0.68, 3.5, 5.1); g.stroke();
+    if (q.who === 1) { // Lapps är fyrkantiga, precis som Lapp
+      const a = r * 0.92;
+      g.fillStyle = dk; g.beginPath(); g.roundRect(-a, -a + 2.5, 2 * a, 2 * a, 6); g.fill(); g.fillStyle = col; g.beginPath(); g.roundRect(-a, -a, 2 * a, 2 * a, 6); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 3; g.beginPath(); g.moveTo(-a * 0.66, a * 0.2); g.lineTo(-a * 0.66, -a * 0.66); g.lineTo(a * 0.2, -a * 0.66); g.stroke();
+    } else {
+      g.fillStyle = dk; g.beginPath(); g.arc(0, 2.5, r, 0, TAU); g.fill();
+      g.fillStyle = col; g.beginPath(); for (let k = 0; k < 24; k++) { const a = (k / 24) * TAU, rr = r * (k % 2 ? 0.93 : 1.04); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, r * 0.68, 3.5, 5.1); g.stroke();
+    }
     g.fillStyle = this.mat; g.beginPath(); g.arc(0, 0, 4.5, 0, TAU); g.fill();
     g.restore();
   }
-  pearl(g, x, y, r, a) {
+  pearl(g, x, y, r, a, metal) {
+    if (metal) { metalButton(g, x, y, r, a); return; }
     g.fillStyle = 'rgba(8,10,30,.25)'; g.beginPath(); g.arc(x + 5, y + 7, r, 0, TAU); g.fill();
     const gr = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.05);
     gr.addColorStop(0, '#fff'); gr.addColorStop(0.45, '#f7e9f4'); gr.addColorStop(0.8, '#d3bfe4'); gr.addColorStop(1, '#a58dc4');
@@ -537,7 +569,9 @@ export class Renderer {
       g.fillStyle = COL.chalk; g.fillRect(x + w / 2 - 3, y + 148, 6, 26);
       const st = g.createLinearGradient(0, y + h - 34, 0, y + h); st.addColorStop(0, '#f3f6f9'); st.addColorStop(1, '#9dadbc');
       g.fillStyle = st; g.fillRect(x, y + h - 34, w, 34);
-    } else if (m.style === 'lid') {
+    } else if (m.style === 'magnet') crane(g, x, y, w, h);
+    else if (m.style === 'plank') plank(g, x, y, w, h);
+    else if (m.style === 'lid') {
       g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + w / 2, y); g.lineTo(x + w / 2, -400); g.stroke();
       this.tin(g, x, y, w, h); g.fillStyle = COL.gold; g.beginPath(); g.arc(x + w / 2, y - 6, 11, 0, TAU); g.fill();
       this.tin(g, x, y, w, h);
@@ -583,7 +617,7 @@ export class Renderer {
       else if (p.k === 'scrap') {
         p.vy += 1500 * dt; p.a += p.w * dt; g.globalAlpha = Math.min(1, (p.l - p.t) * 2.2);
         g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.clip(p.sh);
-        g.fillStyle = BODY[p.i]; g.fill(p.by || p.sh); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 4; g.stroke(p.by || p.sh);
+        g.fillStyle = p.col; g.fill(p.by || p.sh); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 4; g.stroke(p.by || p.sh);
         g.restore();
       } else {
         p.a += p.w * dt; p.x += Math.sin(p.t * 2 + p.r) * 30 * dt; g.globalAlpha = Math.min(1, p.l - p.t);
@@ -611,15 +645,19 @@ export class Renderer {
 
 function poly(p) { const q = new Path2D(); for (let k = 0; k < p.length; k += 2) k ? q.lineTo(p[k], p[k + 1]) : q.moveTo(p[k], p[k + 1]); q.closePath(); return q; }
 
-// Porträtt till menyerna
-export function portrait(canvas, i, t, mood) {
+// Porträtt till menyerna. still: orörliga små provbilder i klädskåpet
+export function portrait(canvas, i, t, mood, look = [0, 0], still = false) {
   const d = Math.min(2, window.devicePixelRatio || 1), s = canvas.clientWidth || 120;
-  if (canvas.width !== s * d) { canvas.width = canvas.height = s * d; }
-  if (!portrait.r) { portrait.r = Object.create(Renderer.prototype); portrait.r.felt = null; portrait.r.look = [0, 1].map(() => ({ x: 0, sq: 0, sqv: 0, shock: 0, joy: 0, blink: 2, fx: 0, fy: 0, fr: 44, bob: 0 })); }
-  const r = portrait.r, g = canvas.getContext('2d');
+  if (canvas.width !== Math.round(s * d)) canvas.width = canvas.height = Math.round(s * d);
+  const face = () => [0, 1].map(() => ({ x: 0, sq: 0, sqv: 0, shock: 0, joy: 0, blink: 2, fx: 0, fy: 0, fr: 44, bob: 0 }));
+  if (!portrait.r) { portrait.r = Object.create(Renderer.prototype); portrait.r.felt = null; portrait.r.look = face(); portrait.r.looks = [[0, 0], [0, 0]]; portrait.r.still = true; }
+  const r = portrait.r, g = canvas.getContext('2d'), keep = r.look;
   if (!r.felt) r.felt = g.createPattern(feltTile(), 'repeat');
+  if (still) r.look = face();
+  r.looks[i] = look;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
-  const k = (s * d) / 220; g.setTransform(k, 0, 0, k, (s * d) / 2, (s * d) * 0.55);
+  const k = (s * d) / (still ? 186 : 220); g.setTransform(k, 0, 0, k, (s * d) / 2, s * d * 0.57);
   if (mood) r.look[i].joy = 1;
-  r.char(g, i, { x: 0, y: 0, a: Math.sin(t * 1.4 + i * 2) * 0.09, c: { sh: BASE[i], gr: 0, vx: Math.sin(t * 0.7 + i * 3) * 200, vy: 0, gv: 0, pin: 0, mt: 0, dir: i ? -1 : 1 } }, 1 / 60, t);
+  r.char(g, i, { x: 0, y: 0, a: still ? 0 : Math.sin(t * 1.4 + i * 2) * 0.09, c: { sh: BASE[i], gr: 0, vx: still ? 0 : Math.sin(t * 0.7 + i * 3) * 200, vy: 0, gv: 0, pin: 0, mt: 0, dir: i ? -1 : 1 } }, 1 / 60, t);
+  r.look = keep;
 }
