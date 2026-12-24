@@ -4,10 +4,12 @@ import { dsin, dcos, wrap, PI, TAU } from './dmath.js';
 import { cutPoly, makeShape, makePiece, pointInPoly, distToPoly2, boxPts } from './geom.js';
 import { toWorld, near, overlaps, polyPoly, polyCircle, circleCircle, solve } from './physics.js';
 
+const F_Y = 720;
 export const W = 1600, H = 800, FPS = 60, DT = 1 / 60;
 export const IN = { L: 1, R: 2, JUMP: 4, ROTL: 8, ROTR: 16, CUT: 32, MEND: 64, PIN: 128 };
 
 const GRAV = 2400, SPEED = 335, JUMP = 905, VMAX = 1250;
+const FAN_LIFT = 1.75, FAN_UP = 430; // blåsten bär den som har minst 57 % av sitt filt kvar
 const MEND_HOLD = 18, WIN_HOLD = 40;
 
 const q16 = (v) => Math.round(v * 16) / 16;
@@ -47,7 +49,8 @@ export function buildLevel(def) {
   const hazards = (def.hazards || []).map((h) => ({ ...h, zone: toWorld(makePiece(boxPts(h.x, h.y, h.w, h.h)), 0, 0, 1, 0) }));
   let target = null;
   if (def.target) target = prepTarget(def.target);
-  return { def, solids, movers, switches, hazards, belts: def.belts || [], sequins: def.sequins || [], cups: def.cups || [], objs: def.objs || [], target };
+  return { def, solids, movers, switches, hazards, belts: def.belts || [], fans: def.fans || [],
+    boards: (def.boards || []).map((b) => ({ ...b, piece: makePiece(boxPts(-b.half, -b.th / 2, 2 * b.half, b.th)), max: (F_Y - b.y - b.th / 2) / b.half })), sequins: def.sequins || [], cups: def.cups || [], objs: def.objs || [], target };
 }
 
 function prepTarget(t) {
@@ -69,14 +72,15 @@ function prepTarget(t) {
 export function initState(world, level) {
   const d = world.def;
   const ch = [0, 1].map((i) => ({
-    x: d.spawn[i][0], y: d.spawn[i][1], a: 0, vx: 0, vy: 0, w: 0, sh: BASE[i],
+    x: d.spawn[i][0], y: d.spawn[i][1], a: 0, vx: 0, vy: 0, w: 0, sh: BASE[i], ps: null,
     gr: 0, gv: 0, on: 0, belt: -1, jb: 0, pin: 0, pa: 1, mt: 0, cd: 0, pi: 0, rt: 0, dir: i ? -1 : 1,
   }));
   return {
     f: 0, lv: level, ch,
-    ob: world.objs.map((o) => ({ x: o.x, y: o.y, a: 0, vx: 0, vy: 0, w: 0, inn: 0 })),
+    ob: world.objs.map((o) => ({ x: o.x, y: o.y, a: 0, vx: 0, vy: 0, w: 0, inn: 0, rs: 0 })),
     mv: world.movers.map((m) => ({ t: m.t0 || 0, d: 1, z: 0 })),
     bv: world.belts.map(() => 0),
+    bd: world.boards.map((b) => ({ a: b.a0 || 0, w: 0 })),
     sw: world.switches.map(() => 0),
     sq: world.sequins.map(() => 0),
     ride: 0, g0: 1e9, g1: 1e9, fill: 0, spill: 0, hold: 0, win: 0,
@@ -87,7 +91,7 @@ export function cloneState(s) {
   return {
     f: s.f, lv: s.lv,
     ch: [{ ...s.ch[0] }, { ...s.ch[1] }],
-    ob: s.ob.map((o) => ({ ...o })), mv: s.mv.map((o) => ({ ...o })),
+    ob: s.ob.map((o) => ({ ...o })), mv: s.mv.map((o) => ({ ...o })), bd: s.bd.map((o) => ({ ...o })),
     bv: s.bv.slice(), sw: s.sw.slice(), sq: s.sq.slice(),
     ride: s.ride, g0: s.g0, g1: s.g1, fill: s.fill, spill: s.spill, hold: s.hold, win: s.win,
   };
@@ -95,12 +99,15 @@ export function cloneState(s) {
 
 export function packState(s) {
   const c = cloneState(s);
-  c.ch = c.ch.map((h, i) => ({ ...h, sh: h.sh === BASE[i] ? 0 : h.sh.p }));
+  c.ch = c.ch.map((h, i) => ({ ...h, sh: h.sh === BASE[i] ? 0 : h.sh.p, ps: h.ps === null ? null : h.ps === BASE[i] ? 0 : h.ps.p }));
   return c;
 }
 export function unpackState(o) {
   const s = cloneState(o);
-  s.ch.forEach((h, i) => { h.sh = h.sh === 0 ? BASE[i] : makeShape(h.sh); });
+  s.ch.forEach((h, i) => {
+    h.sh = h.sh === 0 ? BASE[i] : makeShape(h.sh);
+    h.ps = h.ps === null ? null : h.ps === 0 ? BASE[i] : makeShape(h.ps);
+  });
   return s;
 }
 
@@ -118,6 +125,7 @@ export function hashState(s) {
   }
   for (const o of s.ob) { add(o.x); add(o.y); add(o.a); add(o.vx); add(o.vy); }
   for (const m of s.mv) add(m.t);
+  for (const b of s.bd) { add(b.a); add(b.w); }
   for (const v of s.sq) add(v);
   for (const v of s.sw) add(v);
   add(s.win); add(s.hold); add(s.ride);
@@ -137,6 +145,14 @@ export function moverPos(m, t) {
   // mjuk rörelse i ändarna
   const k = m.smooth === false ? t : t * t * (3 - 2 * t);
   return [m.x + (m.dx || 0) * k, m.y + (m.dy || 0) * k];
+}
+
+// Hur hårt det blåser i en punkt: 1 i strålen, avtar mjukt mot toppen
+function fanAt(world, x, y) {
+  for (const f of world.fans) {
+    if (x > f.x && x < f.x + f.w && y > f.y && y < F_Y) return y - f.y < 110 ? (y - f.y) / 110 : 1;
+  }
+  return 0;
 }
 
 function envGap(pa, pb) {
@@ -167,7 +183,7 @@ function envGap(pa, pb) {
 function respawn(world, s, i, ev) {
   const c = s.ch[i], d = world.def.spawn[i];
   ev.push({ t: 'poof', i, x: c.x, y: c.y });
-  c.x = d[0]; c.y = d[1]; c.a = 0; c.vx = 0; c.vy = 0; c.w = 0; c.sh = BASE[i]; c.pin = 0; c.gr = 0;
+  c.x = d[0]; c.y = d[1]; c.a = 0; c.vx = 0; c.vy = 0; c.w = 0; c.sh = BASE[i]; c.ps = null; c.pin = 0; c.gr = 0;
   if (s.ride) s.ride = 0;
   ev.push({ t: 'spawn', i, x: c.x, y: c.y });
 }
@@ -283,30 +299,35 @@ export function step(world, s, inp) {
         const scr = r.scraps.slice();
         ev.push({ t: 'cut', i, x: o.x, y: o.y, a: o.a, old, by: wp, scraps: scr });
         if (!r.main || r.area < 1100) respawn(world, s, 1 - i, ev);
-        else o.sh = makeShape(r.main);
+        else { o.ps = old; o.sh = makeShape(r.main); }
         chP[1 - i] = charPieces(1 - i, o);
       }
     }
-    // Laga (håll inne)
+    // Plåstret: håll inne för att bli hel, kort tryck ångrar senaste klippet
+    let want = null, evt = '';
     if (b & IN.MEND) {
       c.mt++;
-      if (c.mt === MEND_HOLD && c.sh !== BASE[i]) {
-        const sv = [c.sh, c.x, c.y];
-        c.sh = BASE[i];
-        let ok = false;
-        for (let k = 0; k < 40; k++) {
-          const hits = staticHits(charPieces(i, c), solids, movP);
-          let w = null;
-          for (const h of hits) if (h.sep < -1 && (!w || h.sep < w.sep)) w = h;
-          if (!w) { ok = true; break; }
-          c.x += w.nx * -w.sep * 0.9; c.y += w.ny * -w.sep * 0.9;
-        }
-        const mx = c.x - sv[1], my = c.y - sv[2];
-        if (ok && mx * mx + my * my < 130 * 130) ev.push({ t: 'mend', i, x: c.x, y: c.y });
-        else { c.sh = sv[0]; c.x = sv[1]; c.y = sv[2]; ev.push({ t: 'tight', i, x: c.x, y: c.y }); }
-        chP[i] = charPieces(i, c);
+      if (c.mt === MEND_HOLD && c.sh !== BASE[i]) { want = BASE[i]; evt = 'mend'; }
+    } else {
+      if (c.mt > 0 && c.mt < MEND_HOLD && c.ps) { want = c.ps; evt = 'undo'; }
+      c.mt = 0;
+    }
+    if (want) {
+      const sv = [c.sh, c.x, c.y];
+      c.sh = want;
+      let ok = false;
+      for (let k = 0; k < 40; k++) {
+        const hits = staticHits(charPieces(i, c), solids, movP);
+        let w = null;
+        for (const h of hits) if (h.sep < -1 && (!w || h.sep < w.sep)) w = h;
+        if (!w) { ok = true; break; }
+        c.x += w.nx * -w.sep * 0.9; c.y += w.ny * -w.sep * 0.9;
       }
-    } else c.mt = 0;
+      const mx = c.x - sv[1], my = c.y - sv[2];
+      if (ok && mx * mx + my * my < 130 * 130) { c.ps = null; ev.push({ t: evt, i, x: c.x, y: c.y }); }
+      else { c.sh = sv[0]; c.x = sv[1]; c.y = sv[2]; ev.push({ t: 'tight', i, x: c.x, y: c.y }); }
+      chP[i] = charPieces(i, c);
+    }
 
     // Rotation med mjukstart, och en liten hjälp till jämna 15 grader
     const rd = (b & IN.ROTR ? 1 : 0) - (b & IN.ROTL ? 1 : 0);
@@ -346,7 +367,13 @@ export function step(world, s, inp) {
       const want = base + dir * SPEED, acc = (c.gr > 0 ? 3400 : 2300) * DT;
       c.vx = c.vx < want ? Math.min(want, c.vx + acc) : Math.max(want, c.vx - acc);
       let g = GRAV;
-      if (c.vy < -60 && !(b & IN.JUMP)) g = GRAV * 1.9;
+      const wind = fanAt(world, c.x, c.y);
+      if (wind > 0) {
+        const up = GRAV * FAN_LIFT * (c.sh.area / BASE[i].area) * wind;
+        if (up > GRAV && c.vy < -FAN_UP) g = 900; else g = GRAV - up;
+        if (c.vy > 0 && up > GRAV) c.vy *= 0.94;
+        if (wind < 1) c.vy *= 0.95;
+      } else if (c.vy < -60 && !(b & IN.JUMP)) g = GRAV * 1.9;
       c.vy = Math.min(VMAX, c.vy + g * DT);
       if (c.jb > 0 && c.gr > 0) {
         c.vy = -JUMP + Math.min(0, s.ride === i + 1 ? ch[1 - i].vy * 0.35 : 0);
@@ -362,14 +389,24 @@ export function step(world, s, inp) {
   const cb = ch.map((c) => ({ x: c.x, y: c.y, vx: c.vx, vy: c.vy, w: c.w, im: c.pin ? 0 : 1, ii: 0, px: 0, py: 0, pw: 0 }));
   const obd = s.ob.map((o, j) => {
     const r = world.objs[j].r;
-    o.vy = Math.min(VMAX, o.vy + GRAV * DT);
+    const wind = fanAt(world, o.x, o.y);
+    o.vy = Math.min(VMAX, o.vy + (wind > 0 && o.vy < -FAN_UP ? 900 : GRAV * (1 - 1.75 * wind)) * DT);
+    if (wind > 0) { o.vy *= wind < 1 || o.vy > 0 ? 0.94 : 1; o.vx *= 0.94;
+      for (const f of world.fans) if (o.x > f.x && o.x < f.x + f.w) o.vx += (f.x + f.w / 2 - o.x) * 6 * DT; // strålen håller pärlan i mitten
+    }
     o.vx *= 0.9985; o.w *= 0.99;
     return { x: o.x, y: o.y, vx: o.vx, vy: o.vy, w: o.w, im: 40, ii: 40 / (0.5 * r * r), px: 0, py: 0, pw: 0 };
   });
+  const bdB = s.bd.map((q, k) => {
+    const b = world.boards[k];
+    q.w = (q.w + ((b.a0 || 0) - q.a) * 1.2 * DT) * 0.985;
+    return { x: b.x, y: b.y, vx: 0, vy: 0, w: q.w, im: 0, ii: 1 / (b.half * b.half * 0.22), px: 0, py: 0, pw: 0 };
+  });
+  const bdP = s.bd.map((q, k) => toWorld(world.boards[k].piece, world.boards[k].x, world.boards[k].y, dcos(q.a), dsin(q.a)));
   const ground = { x: 0, y: 0, vx: 0, vy: 0, w: 0, im: 0, ii: 0, px: 0, py: 0, pw: 0 };
   const cs = [];
-  const add = (list, a, b, mu, e, beta, noW, tag, idx) => {
-    for (const c of list) { c.a = a; c.b = b; c.mu = mu; c.e = e; c.beta = beta; c.noW = noW; c.tag = tag; c.idx = idx; cs.push(c); }
+  const add = (list, a, b, mu, e, beta, noW, tag, idx, lever) => {
+    for (const c of list) { c.lever = lever ? 1 : 0; c.a = a; c.b = b; c.mu = mu; c.e = e; c.beta = beta; c.noW = noW; c.tag = tag; c.idx = idx; cs.push(c); }
   };
   const tmp = [];
   for (let i = 0; i < 2; i++) {
@@ -377,16 +414,27 @@ export function step(world, s, inp) {
     for (const p of chP[i]) {
       for (let k = 0; k < solids.length; k++) { tmp.length = 0; polyPoly(solids[k], p, true, tmp); add(tmp, ground, cb[i], 0, 0, 0.8, true, 'g' + i, k); }
       for (let k = 0; k < movP.length; k++) { tmp.length = 0; polyPoly(movP[k], p, true, tmp); add(tmp, mBody[k], cb[i], 0, 0, 0.8, true, 'm' + i, k); }
+      for (let k = 0; k < bdP.length; k++) { tmp.length = 0; polyPoly(bdP[k], p, false, tmp);
+        // vikten räknas från figurens mitt, så att "längst ut väger mest" stämmer
+        for (const t of tmp) if (t.ny < -0.45) { const b = world.boards[k], h = b.half - 2; t.px = Math.max(b.x - h, Math.min(b.x + h, ch[i].x)); }
+        add(tmp, bdB[k], cb[i], 0, 0, 0.5, false, 'b' + i, k, true); }
     }
   }
   for (let j = 0; j < obd.length; j++) {
     const o = obd[j], r = world.objs[j].r;
     for (let k = 0; k < solids.length; k++) { tmp.length = 0; polyCircle(solids[k], o.x, o.y, r, tmp); add(tmp, ground, o, 0.5, 0.28, 0.4, false, 'o', k); }
     for (let k = 0; k < movP.length; k++) { tmp.length = 0; polyCircle(movP[k], o.x, o.y, r, tmp); add(tmp, mBody[k], o, 0.5, 0.1, 0.4, false, 'o', k); }
+    for (let k = 0; k < bdP.length; k++) { tmp.length = 0; polyCircle(bdP[k], o.x, o.y, r, tmp); add(tmp, bdB[k], o, 0.4, 0.1, 0.4, false, 'o', k); }
     for (let i = 0; i < 2; i++) for (const p of chP[i]) { tmp.length = 0; polyCircle(p, o.x, o.y, r, tmp); add(tmp, cb[i], o, 0.35, 0.05, 0.4, false, 'c' + i, j); }
     for (let k = j + 1; k < obd.length; k++) { tmp.length = 0; circleCircle(o.x, o.y, r, obd[k].x, obd[k].y, world.objs[k].r, tmp); add(tmp, o, obd[k], 0.3, 0.2, 0.4, false, 'oo', k); }
   }
+  // gungbrädans ändar tar i golvet
+  for (let k = 0; k < bdB.length; k++) {
+    const b = world.boards[k], a = s.bd[k].a;
+    for (const e of [1, -1]) cs.push({ nx: 0, ny: -1, px: b.x + e * b.half, py: F_Y, sep: (b.max - e * a) * b.half, a: ground, b: bdB[k], mu: 0, e: 0, beta: 0.4, noW: false, tag: 'e', idx: k, lever: 0 });
+  }
   solve(cs, DT);
+  for (let k = 0; k < bdB.length; k++) { s.bd[k].w = bdB[k].w; s.bd[k].a += (bdB[k].w + bdB[k].pw) * DT; }
 
   // --- Flytta ---
   const vyIn = [ch[0].vy, ch[1].vy];
@@ -394,7 +442,10 @@ export function step(world, s, inp) {
     const c = ch[i], b = cb[i];
     if (!c.pin) {
       c.vx = b.vx; c.vy = b.vy;
-      c.x += (b.vx + b.px) * DT; c.y += (b.vy + b.py) * DT;
+      // stå stilla på en lutande gungbräda i stället för att sakta glida av
+      const lean = !(inp[i] & (IN.L | IN.R)) && Math.abs(c.vx) < 40 && cs.some((k) => k.b === b && k.lever && k.jn > 0 && k.ny < -0.45);
+      if (lean) c.vx = 0;
+      c.x += (c.vx + (lean ? 0 : b.px)) * DT; c.y += (b.vy + b.py) * DT;
     }
     c.a = wrap(c.a + c.w * DT);
     let gr = false, gv = 0, belt = -1;
@@ -405,7 +456,7 @@ export function step(world, s, inp) {
           gr = true;
           const bi = world.def.solids[k.idx] ? world.def.solids[k.idx].belt : undefined;
           if (bi !== undefined) { belt = bi; gv = s.bv[bi]; }
-        } else if (k.tag === 'm' + i) { gr = true; gv = mBody[k.idx].vx; }
+        } else if (k.tag === 'b' + i) { gr = true; } else if (k.tag === 'm' + i) { gr = true; gv = mBody[k.idx].vx; }
       } else if (k.a === b && k.ny > 0.6) gr = true; // står på en pärla
     }
     if (gr) {
@@ -414,6 +465,7 @@ export function step(world, s, inp) {
     } else if (c.gr > 0) c.gr--;
     c.on = gr ? 1 : 0;
   }
+  const floorHit = obd.map((b) => cs.some((k) => k.b === b && k.a === ground && k.sep < 1 && world.def.solids[k.idx] && world.def.solids[k.idx].y >= F_Y));
   for (let j = 0; j < obd.length; j++) {
     const o = s.ob[j], b = obd[j];
     o.vx = b.vx; o.vy = b.vy; o.w = b.w;
@@ -461,7 +513,11 @@ export function step(world, s, inp) {
   }
   for (let j = 0; j < s.ob.length; j++) {
     const o = s.ob[j], d = world.objs[j];
-    let dead = o.y > H + 200 || o.x < -50 || o.x > W + 50;
+    // En pärla som ligger stilla där ingen kommer åt den flyger hem igen
+    const still = o.vx * o.vx + o.vy * o.vy < 900 && !o.inn;
+    const edge = o.x < d.r + 45 || o.x > W - d.r - 45;
+    o.rs = still && (edge || (world.def.pearlHome && floorHit[j])) ? o.rs + 1 : 0;
+    let dead = o.rs > 210 || o.y > H + 200 || o.x < -50 || o.x > W + 50;
     for (const h of world.hazards) {
       const z = h.zone;
       const dx = o.x < z.x0 ? z.x0 - o.x : o.x > z.x1 ? o.x - z.x1 : 0, dy = o.y < z.y0 ? z.y0 - o.y : o.y > z.y1 ? o.y - z.y1 : 0;
@@ -469,7 +525,7 @@ export function step(world, s, inp) {
     }
     if (dead) {
       ev.push({ t: 'poof', i: 2, x: o.x, y: o.y });
-      o.x = d.x; o.y = d.y; o.vx = 0; o.vy = 0; o.w = 0;
+      o.x = d.x; o.y = d.y; o.vx = 0; o.vy = 0; o.w = 0; o.rs = 0;
     }
   }
 

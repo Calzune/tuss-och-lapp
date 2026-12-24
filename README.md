@@ -1,7 +1,7 @@
 # Tuss & Lapp
 
 Ett samarbetsspel för två mobiler. Två filtfigurer i en sylåda klipper varandra i form för att
-fylla mönster, bära pärlor och öppna dragkedjor. Tolv banor som blir svårare och svårare.
+fylla mönster, bära pärlor och öppna dragkedjor. Tjugo banor som blir svårare och svårare.
 
 **Spela:** öppna sidan, tryck *Spela med en kompis* och skicka länken.
 
@@ -10,7 +10,7 @@ fylla mönster, bära pärlor och öppna dragkedjor. Tolv banor som blir svårar
 - Mobilerna kopplas direkt till varandra med WebRTC. PeerJS gratisserver används bara för att de ska hitta varandra.
 - `js/sim.js` räknar ut världen exakt likadant på båda mobilerna. Bara knapptryckningar skickas.
 - `js/session.js` sköter rollback: egen figur svarar direkt och kompisens rättas till i efterhand.
-- `js/levels.js` innehåller banorna. Höj `VERSION` i `js/main.js` när banor eller fysik ändras.
+- `js/levels.js` innehåller banorna. Höj `VERSION` i `js/main.js` och alla `?v=` i `index.html` vid varje ändring (`node tests/version.mjs` kontrollerar).
 
 ## Köra och testa
 ```

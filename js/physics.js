@@ -149,7 +149,8 @@ export function solve(contacts, dt) {
     const kt = a.im + b.im + a.ii * ta * ta + b.ii * tb * tb;
     c.mt = kt > 0 ? 1 / kt : 0;
     c.jn = 0; c.jt = 0; c.jp = 0;
-    c.wa = c.noW ? 0 : 1;
+    c.ka = c.noW ? 0 : 1; c.kb = c.noW ? 0 : 1;
+    if (c.lever) { c.ka = 1; c.kb = 0; } // gungbräda: bara brädans rotation räknas
     const vn = relN(c);
     c.bounce = c.e > 0 && vn < -140 && c.sep < 4 ? -c.e * vn : 0;
     c.tv = c.sep > 0 ? -c.sep * inv : 0;
@@ -160,7 +161,7 @@ export function solve(contacts, dt) {
       const a = c.a, b = c.b;
       if (c.mu > 0) {
         const tx = -c.ny, ty = c.nx;
-        const vt = (velX(b, c.rby, c.wa) - velX(a, c.ray, c.wa)) * tx + (velY(b, c.rbx, c.wa) - velY(a, c.rax, c.wa)) * ty;
+        const vt = (velX(b, c.rby, c.kb) - velX(a, c.ray, c.ka)) * tx + (velY(b, c.rbx, c.kb) - velY(a, c.rax, c.ka)) * ty;
         let j = c.jt - vt * c.mt;
         const lim = c.mu * c.jn;
         j = j > lim ? lim : j < -lim ? -lim : j;
@@ -190,7 +191,7 @@ export function solve(contacts, dt) {
 }
 const velX = (b, ry, k) => b.vx - b.w * ry * k;
 const velY = (b, rx, k) => b.vy + b.w * rx * k;
-const relN = (c) => (velX(c.b, c.rby, c.wa) - velX(c.a, c.ray, c.wa)) * c.nx + (velY(c.b, c.rbx, c.wa) - velY(c.a, c.rax, c.wa)) * c.ny;
+const relN = (c) => (velX(c.b, c.rby, c.kb) - velX(c.a, c.ray, c.ka)) * c.nx + (velY(c.b, c.rbx, c.kb) - velY(c.a, c.rax, c.ka)) * c.ny;
 function push(a, b, c, ix, iy) {
   a.vx -= ix * a.im; a.vy -= iy * a.im; a.w -= (c.rax * iy - c.ray * ix) * a.ii;
   b.vx += ix * b.im; b.vy += iy * b.im; b.w += (c.rbx * iy - c.rby * ix) * b.ii;

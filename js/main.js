@@ -7,7 +7,7 @@ import { Renderer, portrait } from './render.js';
 import { audioInit, sfx, setSound, soundOn } from './audio.js';
 import { qrcode } from '../vendor/qrcode.mjs';
 
-const VERSION = 1; // höj när simuleringen eller banorna ändras
+const VERSION = 2; // höj när simuleringen eller banorna ändras
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
 const store = {
   get(k, d) { try { const v = JSON.parse(localStorage.getItem('tl-' + k)); return v === null ? d : v; } catch (e) { return d; } },
@@ -15,7 +15,7 @@ const store = {
 };
 
 let net = null, ses = null, level = 0, mode = null, me = 0, hostIs = 0, epoch = 0;
-let acc = 0, last = 0, playing = false, winShown = false, stallT = 0, lastSend = 0, resyncAt = 0, titleT = 0, frozen = 0, cuts = 0, peerHere = false;
+let acc = 0, last = 0, playing = false, winShown = false, stallT = 0, lastSend = 0, resyncAt = 0, titleT = 0, frozen = 0, cuts = 0, peerHere = false, tipN = 0, nudged = false;
 const game = $('#game'), rend = new Renderer($('#cv'));
 let touchUI = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 const portraitView = () => innerHeight > innerWidth;
@@ -65,7 +65,8 @@ function begin(m) { // m: {level, e, hostIs, st}
   const state = m.st ? unpackState(m.st) : initState(world, level);
   ses = new Session({ world, state, me, solo: mode === 'solo', epoch, onEvents: events });
   acc = 0; winShown = false; stallT = 0; frozen = 0;
-  if (!m.st) { cuts = 0; titleT = 6; }
+  if (!m.st) { cuts = 0; titleT = 6; tipN = 0; nudged = false; }
+  $('#title').classList.remove('tip'); $('#says').hidden = true; $('#sayBtn').hidden = mode === 'solo';
   $('#title b').textContent = `${level + 1}. ${LEVELS[level].name}`; $('#title span').textContent = LEVELS[level].text;
   $('#menu').hidden = true; game.hidden = false; playing = true; input.on = true; document.body.classList.add('playing');
   $('.swap').hidden = mode !== 'solo'; $('#net').hidden = mode === 'solo'; $('[data-act=roles]').hidden = mode === 'solo';
@@ -107,9 +108,31 @@ function connect(role, code) {
   });
   if (role === 'host') net.host(code); else net.join(code);
 }
+// Den som har en äldre version hämtar den nya själv, och hamnar i samma rum igen
+function mismatch(theirs) {
+  let tried = false;
+  try { tried = sessionStorage.getItem('tl-upd') === String(theirs); sessionStorage.setItem('tl-upd', theirs); } catch (e) { tried = true; }
+  if (theirs > VERSION && !tried) {
+    toast('Hämtar en ny version …');
+    if (mode === 'guest') sessionStorage.setItem('tl-rejoin', net.code);
+    setTimeout(() => location.reload(), 900);
+  }
+  else toast(theirs > VERSION ? 'Det finns en ny version. Ladda om sidan om en stund.' : 'Kompisen har en äldre version och behöver ladda om sidan.');
+}
+function showTip(n) {
+  const t = LEVELS[level].tips; tipN = n;
+  $('#title b').textContent = `Tips ${n} av ${t.length}`; $('#title span').textContent = t[n - 1];
+  $('#title').classList.add('tip'); titleT = 11;
+  if (rend.world.target) rend.showParts = true;
+  sfx.ping();
+}
+function say(k) {
+  $('#says').hidden = true; $('#sayBtn').setAttribute('aria-expanded', 'false');
+  rend.say(me, k); sfx.say(me); if (net) net.send({ t: 'say', k });
+}
 function message(m) {
   if (m.t === 'hello') {
-    if (m.v !== VERSION || m.p !== PROTO) { toast('Ni har olika versioner. Ladda om sidan på båda mobilerna.'); return; }
+    if (m.v !== VERSION || m.p !== PROTO) { mismatch(m.v); return; }
     if (mode !== 'host') return;
     if (ses && playing) resync();
     else { toast('Kompisen är här!'); sfx.cup(); start(nextLevel()); }
@@ -119,6 +142,8 @@ function message(m) {
   else if (m.t === 'h') { if (ses && m.e === ses.epoch) ses.theirHash(m.f, m.h); }
   else if (m.t === 'resync') resync();
   else if (m.t === 'ping') { rend.mark(m.x, m.y, 1 - me); sfx.ping(); }
+  else if (m.t === 'say') { const k = m.k & 3; rend.say(1 - me, k); sfx.say(1 - me); }
+  else if (m.t === 'tip') { if (ses && m.level === level) showTip(Math.max(1, Math.min(LEVELS[level].tips.length, m.n | 0))); }
   else if (m.t === 'bye') { toast('Kompisen lämnade spelet.'); }
 }
 
@@ -179,6 +204,7 @@ function loop(now) {
   const w = $('#wait'), sw = stallT > 0.7;
   if (w.hidden === sw) w.hidden = !sw;
   titleT -= dt; $('#title').classList.toggle('min', titleT <= 0);
+  if (!nudged && !ses.s.win && ses.s.f > FPS * 100) { nudged = true; if (!tipN) toast('Kör ni fast? Tips finns i pausmenyn.'); }
 
   rend.draw(ses.prev, ses.s, Math.min(1, acc), ses.fix, ses.fixO, dt, me);
 
@@ -190,9 +216,9 @@ function won() {
   const sec = Math.round((ses.s.f - ses.s.win) / FPS), best = store.get('best', {}), prev = best[level];
   if (!prev || sec < prev) { best[level] = sec; store.set('best', best); }
   const lastOne = level === LEVELS.length - 1;
-  $('#winTitle').textContent = lastOne ? 'Ute ur lådan!' : ['Snyggt klippt!', 'Bra jobbat!', 'Sytt och klart!', 'Vilket team!'][level % 4];
+  $('#winTitle').textContent = lastOne ? 'Sista stygnet sytt!' : level === 11 ? 'Ute ur lådan!' : ['Snyggt klippt!', 'Bra jobbat!', 'Sytt och klart!', 'Vilket team!'][level % 4];
   const t = sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec} s`;
-  $('#winText').textContent = `${lastOne ? 'Ni klarade alla banor. ' : ''}${t}, ${cuts} klipp.${prev && sec < prev ? ' Nytt rekord!' : ''}`;
+  $('#winText').textContent = `${lastOne ? 'Ni klarade alla 20 banor. ' : level === 11 ? 'Nu väntar sybordet med åtta banor till. ' : ''}${t}, ${cuts} klipp.${prev && sec < prev ? ' Nytt rekord!' : ''}`;
   $('[data-act=next]').hidden = lastOne;
   overlay('o-win');
 }
@@ -258,6 +284,7 @@ const act = {
   next() { request('level', Math.min(LEVELS.length - 1, level + 1)); },
   again() { request('level', level); },
   roles() { request('roles', level); },
+  tip() { const n = (tipN % LEVELS[level].tips.length) + 1; overlay(null); showTip(n); if (net) net.send({ t: 'tip', n, level }); },
   levels() { levelList(); overlay('o-levels'); },
   resume() { overlay(winShown ? 'o-win' : null); },
   leave() { if (net) net.send({ t: 'bye' }); setTimeout(go.home, 60); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); },
@@ -270,15 +297,21 @@ document.addEventListener('click', (e) => {
   if (b.dataset.go) go[b.dataset.go](); else act[b.dataset.act]();
 });
 for (const t of ['pointerdown', 'touchend', 'keydown']) addEventListener(t, audioInit, { passive: true });
-$('#pauseBtn').addEventListener('click', () => overlay('o-pause'));
-addEventListener('keydown', (e) => { if (e.code === 'Escape' && playing) { if ($('#o-pause').hidden) overlay('o-pause'); else act.resume(); } });
+$('#pauseBtn').addEventListener('click', () => { $('#says').hidden = true; overlay('o-pause'); });
+$('#sayBtn').addEventListener('click', () => { const s = $('#says'); s.hidden = !s.hidden; $('#sayBtn').setAttribute('aria-expanded', String(!s.hidden)); });
+$('#says').addEventListener('click', (e) => { const b = e.target.closest('[data-say]'); if (b) say(+b.dataset.say); });
+addEventListener('keydown', (e) => { if (playing && mode !== 'solo' && /^Digit[1-4]$/.test(e.code) && e.target.tagName !== 'INPUT') say(+e.code[5] - 1);
+  if (e.code === 'Escape' && playing) { if ($('#o-pause').hidden) overlay('o-pause'); else act.resume(); } });
 $('#codeIn').addEventListener('input', (e) => { e.target.value = cleanCode(e.target.value); });
 $('#codeIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); act.join(); } });
 for (const t of ['gesturestart', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault());
 
 soundLabel(); layout();
 const invited = cleanCode(new URLSearchParams(location.search).get('rum'));
-if (invited.length === 4) {
+let rejoin = '';
+try { rejoin = cleanCode(sessionStorage.getItem('tl-rejoin') || ''); sessionStorage.removeItem('tl-rejoin'); } catch (e) { /* privat läge */ }
+if (rejoin.length === 4) { go.join(); $('#codeIn').value = rejoin; act.join(); }
+else if (invited.length === 4) {
   go.join(); $('#codeIn').value = invited; $('#codeIn').hidden = true; $('#joinTitle').textContent = 'Din kompis väntar!';
   $('#joinStatus').textContent = `Rum ${invited}`;
 } else if (room.get()) openRoom();

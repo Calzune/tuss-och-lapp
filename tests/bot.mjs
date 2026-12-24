@@ -39,6 +39,14 @@ export class Bot {
     }
     return this;
   }
+  drift(i, x, max = 300) { // styr i luften tills figuren landat
+    for (let k = 0; k < max; k++) {
+      const c = this.c(i), e = x - c.x - (c.vx * Math.abs(c.vx)) / 4600;
+      this.one(i, Math.abs(e) < 3 ? 0 : e > 0 ? IN.R : IN.L);
+      if (k > 10 && c.gr >= 5 && Math.abs(x - c.x) < 90) return this;
+    }
+    throw new Error(`drift ${i} hamnade vid ${this.c(i).x.toFixed(0)},${this.c(i).y.toFixed(0)}`);
+  }
   leap(i, from, to) { // spring och hoppa när x = from
     const dir = to > from ? 1 : -1;
     for (let k = 0; k < 300 && (from - this.c(i).x) * dir > 0; k++) this.one(i, dir > 0 ? IN.R : IN.L);
@@ -78,6 +86,20 @@ function pushPearl(b, j = 0) {
 function pour(b) {
   b.rot(P, 130); for (let k = 0; k < 30; k++) b.tick(0, IN.R);
   b.rot(P, 165); b.wait(50);
+}
+// Sväva vid x, vänta tills figuren nått höjden y
+function fly(b, i, x, y, max = 400, tol = 30) {
+  for (let k = 0; k < max; k++) {
+    const c = b.c(i), d = x - c.x, e = d - (c.vx * Math.abs(c.vx)) / 4600;
+    if (c.y < y && Math.abs(d) < tol + 20) return;
+    b.one(i, (k < 4 ? 0 : 0) | (Math.abs(e) < 2 ? 0 : e > 0 ? IN.R : IN.L));
+  }
+  throw new Error(`fly ${i} nådde bara ${b.c(i).x.toFixed(0)},${b.c(i).y.toFixed(0)}`);
+}
+// Lapp blir en trekant: halv Tuss skär två gånger på snedden, sedan lagas Tuss
+function triLapp(b, away = 800) {
+  halveTuss(b, 560); b.rot(T, 135); b.walk(T, 581, 300, 1); b.cut(T); b.walk(T, 380);
+  b.rot(P, -90); b.rot(T, 45); b.walk(T, 539, 300, 1); b.cut(T); b.walk(T, away); b.mend(T);
 }
 export const PLAYS = [
   (b) => {
@@ -161,6 +183,60 @@ export const PLAYS = [
     b.walk(P, 1135);
     for (let k = 0; k < 900 && b.s.mv[1].t < 0.999; k++) b.tick();
     b.walk(P, 1430); b.walk(T, 1340); b.wait(20);
+  },
+  (b) => { // Hårtorken
+    fly(b, T, 750, 215); b.drift(T, 330); b.walk(T, 120); b.walk(P, 560); fly(b, P, 750, 215); b.drift(P, 1160); b.walk(P, 1440); b.wait(20);
+  },
+  (b) => { // Lagom: båda klipps till ungefär två tredjedelar
+    halveTuss(b, 560); b.walk(T, 530, 300, 1); b.cut(T); b.walk(T, 380); b.mend(T); // Lapp ca 70 %
+    b.walk(T, 560 - 59, 300, 1.5); b.cut(P); b.walk(T, 380); // Tuss ca 74 %
+    const mid = (i) => { const v = b.c(i).sh.p, c = Math.cos(b.c(i).a), s = Math.sin(b.c(i).a); let lo = 1e9, hi = -1e9; for (let k = 0; k < v.length; k += 2) { const x = c * v[k] - s * v[k + 1]; lo = Math.min(lo, x); hi = Math.max(hi, x); } return [(lo + hi) / 2, hi - lo]; };
+    for (const [i, out] of [[P, 1350], [T, 420]]) { const x = 886 - mid(i)[0]; b.walk(i, i === P ? 780 : 740); fly(b, i, x, 215, 400, 3); b.drift(i, out > 900 ? 1060 : 700); b.walk(i, out); }
+    b.wait(20);
+  },
+  (b) => { // Granen
+    triLapp(b); b.rot(P, 45); b.walk(P, 560); b.walk(T, 591, 300, 1); b.cut(P); b.walk(T, 700); b.rot(T, 180); b.walk(T, 591, 300, 1); b.cut(P);
+    b.walk(T, 800); b.rot(T, 90); b.rot(T, 0); b.walk(T, 890); b.hop(T, 1040); b.walk(T, 1156, 200, 2);
+    b.rot(P, 135); b.walk(P, 830); b.hop(P, 985); b.walk(P, 1156, 300, 2); b.wait(60);
+  },
+  (b) => { // Gungbrädan
+    b.walk(P, 380); b.hop(P, 560); b.walk(P, 800); b.walk(T, 380); b.hop(T, 520); b.walk(T, 500); b.wait(20);
+    b.walk(P, 1060); b.wait(20); b.hop(P, 1290); b.walk(P, 1480); b.walk(P, 1190); b.wait(60);
+    b.walk(P, 1180); b.hop(P, 1090); b.walk(P, 1115); b.walk(T, 560); b.wait(70); b.hop(T, 310); b.walk(T, 120); b.wait(20);
+  },
+  (b) => { // Pärlfontänen
+    fly(b, T, 760, 230, 500, 10); b.drift(T, 980); b.walk(T, 1200); b.hop(T, 1440); b.walk(T, 1450);
+    for (let k = 0; k < 400 && b.s.ob[1].x > 790; k++) b.tick(k % 3 ? IN.L : 0, 0);
+    b.walk(T, 1000, 200, 20);
+    for (let k = 0; k < 400 && b.s.ob[0].x < 740; k++) b.tick(0, k % 3 ? IN.R : 0);
+    b.walk(P, 560, 200, 20); b.wait(60);
+    for (let k = 0; k < 2400 && !b.s.win; k++) { // Lapp flyger upp till vänster om pärlorna och knuffar åt höger
+      const c = b.c(P), left = b.s.ob.filter((o) => !o.inn);
+      if (!left.length) { b.tick(); continue; }
+      const o = left[0];
+      let m = 0;
+      if (c.x > 900) m = IN.R; // av hyllan och runt
+      else if (c.y > 260) m = c.x < 668 ? IN.R : c.x > 690 ? IN.L : 0;
+      else m = o.y < 420 ? IN.R : 0;
+      if (c.x > 1235 && c.y < 300) m = IN.R | (k % 40 < 30 ? IN.JUMP : 0);
+      if (c.x > 900 && c.y > 400) m = IN.L;
+      b.tick(0, m);
+    }
+  },
+  (b) => { // Flygfisken
+    triLapp(b, 300); b.rot(P, 135); b.rot(T, 0); b.walk(T, 590); b.walk(P, 440); b.hop(P, 590); b.wait(10); fly(b, T, 795, 190, 500, 6); b.drift(T, 1010); b.wait(20);
+    b.walk(P, 1090); b.hop(P, 1260); b.walk(P, 1450); b.rot(P, 45); b.hop(T, 1195); b.walk(T, 1195, 200, 2); b.walk(P, 1354, 200, 2); b.wait(60);
+  },
+  (b) => { // Rullbanan
+    b.walk(P, 1050); b.wait(30); b.walk(T, 230); b.hop(T, 80); b.walk(T, 130); b.hop(T, 300); b.wait(5);
+    for (let k = 0; k < 200 && b.s.ob[0].y < 450; k++) b.tick(k % 3 ? IN.R : 0, 0);
+    for (let k = 0; k < 400 && b.s.ob[0].x < b.c(P).x - 175; k++) b.tick();
+    b.hop(P, 1050); b.wait(120);
+  },
+  (b) => { // Sista stygnet
+    b.walk(P, 600); b.walk(T, 497, 300, 1.5); b.cut(P); b.walk(T, 380); fly(b, T, 255, 215, 500, 3); b.drift(T, 390); b.walk(T, 500); b.wait(20);
+    b.walk(T, 680, 300, 8); b.mend(T); b.walk(P, 780); b.hop(P, 950); b.walk(P, 1130); b.walk(T, 780); b.hop(T, 900); b.walk(T, 885); b.wait(30);
+    b.walk(P, 1330); b.wait(20); b.hop(P, 1510); b.wait(5); b.walk(P, 1352, 300, 6); b.wait(5); b.walk(T, 925); b.wait(80); b.walk(P, 1385, 300, 6); b.wait(80); b.hop(T, 930); b.wait(20);
   },
 ];
 

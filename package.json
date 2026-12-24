@@ -1,1 +1,1 @@
-{"name":"tuss-och-lapp","private":true,"type":"module","scripts":{"test":"node tests/bot.mjs && node tests/net.mjs"}}
+{"name":"tuss-och-lapp","private":true,"type":"module","scripts":{"test":"node tests/version.mjs && node tests/bot.mjs && node tests/net.mjs"}}

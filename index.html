@@ -17,7 +17,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="preload" href="fonts/fredoka-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
 <main id="menu">
@@ -62,8 +62,8 @@
         <li><b>Klipp kompisen.</b> Ställ er i varandra och tryck på saxen. Biten där ni överlappar klipps bort från kompisen, inte från dig.</li>
         <li><b>Gå.</b> Dra vänster tumme åt sidan var som helst på vänstra halvan.</li>
         <li><b>Nåla fast dig.</b> Dra tummen rakt ner. Då sitter du kvar, även mitt i luften.</li>
-        <li><b>Laga dig.</b> Håll inne plåstret så blir du hel igen.</li>
-        <li><b>Peka.</b> Tryck mitt på spelplanen så ser kompisen var du menar.</li>
+        <li><b>Plåstret.</b> Ett kort tryck ångrar senaste klippet. Håll inne så blir du hel igen.</li>
+        <li><b>Peka och prata.</b> Tryck på spelplanen för att peka. Pratbubblan uppe till vänster säger &quot;Nu!&quot; eller &quot;Vänta!&quot;.</li>
       </ul>
       <p class="lead">Tangentbord: piltangenter, mellanslag, Q och E för att snurra, F för att klippa, R för att laga.</p>
       <button class="btn main" data-go="home">Jag är med</button>
@@ -79,12 +79,14 @@
     <button class="ctl cut" data-btn="cut" aria-label="Klipp"><svg viewBox="0 0 48 48"><circle cx="13" cy="35" r="6"/><circle cx="35" cy="35" r="6"/><path d="M17 30 33 8M31 30 15 8"/></svg></button>
     <button class="ctl rot rl" data-btn="rotl" aria-label="Snurra åt vänster"><svg viewBox="0 0 48 48"><path d="M12 18a15 15 0 1 1-3 11M11 8v11h11"/></svg></button>
     <button class="ctl rot rr" data-btn="rotr" aria-label="Snurra åt höger"><svg viewBox="0 0 48 48"><path d="M36 18a15 15 0 1 0 3 11M37 8v11H26"/></svg></button>
-    <button class="ctl mend" data-btn="mend" aria-label="Laga, håll inne"><svg viewBox="0 0 48 48"><g transform="rotate(-45 24 24)"><rect x="4" y="15" width="40" height="18" rx="9"/><path d="M17 15v18M31 15v18M24 21v.1M24 27v.1"/></g></svg></button>
+    <button class="ctl mend" data-btn="mend" aria-label="Ångra klipp, håll inne för att bli hel"><svg viewBox="0 0 48 48"><g transform="rotate(-45 24 24)"><rect x="4" y="15" width="40" height="18" rx="9"/><path d="M17 15v18M31 15v18M24 21v.1M24 27v.1"/></g></svg></button>
     <button class="ctl swap" data-btn="swap" aria-label="Byt figur" hidden><svg viewBox="0 0 48 48"><path d="M10 17h26l-7-7M38 31H12l7 7"/></svg></button>
   </div>
   <div id="hud">
     <button id="pauseBtn" aria-label="Meny"><svg viewBox="0 0 48 48"><path d="M17 12v24M31 12v24"/></svg></button>
     <div id="title"><b></b><span></span></div>
+    <button id="sayBtn" aria-label="Säg något" aria-expanded="false"><svg viewBox="0 0 48 48"><path d="M9 11h30v21H23l-9 8v-8H9z"/></svg></button>
+    <div id="says" hidden><button data-say="0">Nu!</button><button data-say="1">Vänta!</button><button data-say="2">Klipp!</button><button data-say="3" aria-label="Hjärta"><svg viewBox="0 0 48 48"><path d="M24 40C2 25 12 6 24 17 36 6 46 25 24 40z" fill="#ff7d6c" stroke="none"/></svg></button></div>
     <div id="net" aria-label="Anslutning"><i></i><i></i><i></i></div>
   </div>
   <div id="wait" hidden role="status"><div><b>Väntar på kompisen</b><span>Spelet fortsätter så fort ni är anslutna igen.</span></div></div>
@@ -98,7 +100,7 @@
     <button class="btn main" data-act="resume">Fortsätt</button>
     <div class="grid2">
       <button class="btn small" data-act="again">Börja om banan</button><button class="btn small" data-act="levels">Välj bana</button>
-      <button class="btn small" data-act="roles">Byt figurer</button><button class="btn small" data-act="sound">Ljud: på</button>
+      <button class="btn small" data-act="tip">Visa ett tips</button><button class="btn small" data-act="roles">Byt figurer</button><button class="btn small" data-act="sound">Ljud: på</button>
     </div>
     <button class="link" data-act="leave">Lämna spelet</button>
   </div></div>
@@ -107,7 +109,24 @@
   </div></div>
 </div>
 <div id="toast" role="status"></div>
+<script type="importmap">
+{"imports":{
+"./js/audio.js":"./js/audio.js?v=2",
+"./js/dmath.js":"./js/dmath.js?v=2",
+"./js/geom.js":"./js/geom.js?v=2",
+"./js/input.js":"./js/input.js?v=2",
+"./js/levels.js":"./js/levels.js?v=2",
+"./js/main.js":"./js/main.js?v=2",
+"./js/net.js":"./js/net.js?v=2",
+"./js/physics.js":"./js/physics.js?v=2",
+"./js/render.js":"./js/render.js?v=2",
+"./js/session.js":"./js/session.js?v=2",
+"./js/sim.js":"./js/sim.js?v=2",
+"./vendor/polygon-clipping.js":"./vendor/polygon-clipping.js?v=2",
+"./vendor/qrcode.mjs":"./vendor/qrcode.mjs?v=2"
+}}
+</script>
 <script src="vendor/peerjs.min.js"></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=2"></script>
 </body>
 </html>

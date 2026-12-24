@@ -4,8 +4,12 @@ import { distToPoly2, pointInPoly } from './geom.js';
 
 export const COL = { tuss: '#33c9b0', tussD: '#167f70', lapp: '#ff7d6c', lappD: '#bb423f', gold: '#ffcb47', mat: '#34436a', chalk: '#f4f1e8' };
 const BODY = [COL.tuss, COL.lapp], DARK = [COL.tussD, COL.lappD];
+export const SAY = ['Nu!', 'Vänta!', 'Klipp!', '♥'];
 const FOLD = ['#e8b65a', '#a7597f', '#f0e2c6', '#6d9a78', '#d98b5f', '#7d6fae'];
 const TAU = Math.PI * 2;
+const now = new Date();
+export const JUL = now.getMonth() === 11 || (now.getMonth() === 0 && now.getDate() <= 6); // pynt i juletid
+const CALM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const visCache = new WeakMap();
 // Bild-data för en form: kontur, stygn längs originalkanter, råa klippkanter, plats för ansiktet.
@@ -66,7 +70,8 @@ function feltTile() {
 export class Renderer {
   constructor(canvas) {
     this.cv = canvas; this.g = canvas.getContext('2d', { alpha: false });
-    this.bg = document.createElement('canvas'); this.world = null; this.parts = []; this.marks = [];
+    this.bg = document.createElement('canvas'); this.world = null; this.parts = []; this.marks = []; this.says = [null, null]; this.showParts = false;
+    this.flakes = JUL && !CALM ? Array.from({ length: 46 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: 2 + Math.random() * 3.6, v: 22 + Math.random() * 34, p: Math.random() * 6 })) : [];
     this.felt = this.g.createPattern(feltTile(), 'repeat');
     this.hatch = this.g.createPattern(tile(12, 12, (g) => { g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); for (let k = -12; k <= 12; k += 6) { g.moveTo(k, 12); g.lineTo(k + 12, 0); } g.stroke(); }), 'repeat');
     this.look = [0, 1].map(() => ({ x: 0, sq: 0, sqv: 0, shock: 0, joy: 0, blink: 2 + Math.random() * 3, fx: 0, fy: 0, fr: 40, bob: 0 }));
@@ -86,7 +91,7 @@ export class Renderer {
   }
   toWorld(x, y) { return [(x - this.ox) / this.k, (y - this.oy) / this.k]; }
   setWorld(world) {
-    this.world = world; this.parts = []; this.marks = [];
+    this.world = world; this.parts = []; this.marks = []; this.showParts = false; this.mat = world.def.theme || COL.mat;
     this.beltOff = world.belts.map(() => 0); this.swv = world.switches.map(() => 0);
     for (const l of this.look) { l.joy = 0; l.shock = 0; }
     this.paintBg();
@@ -99,7 +104,7 @@ export class Renderer {
     const g = this.bg.getContext('2d'), L = this.world.def;
     this.base(g);
     const x0 = -this.ox / this.k - 2, x1 = W - x0, y0 = -this.oy / this.k - 2, y1 = H - y0;
-    g.fillStyle = COL.mat; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g.fillStyle = this.mat; g.fillRect(x0, y0, x1 - x0, y1 - y0);
     // skärmattans rutnät
     for (let x = 0; x <= W; x += 40) { g.fillStyle = x % 200 ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.12)'; g.fillRect(x - 0.8, y0, 1.6, y1 - y0); }
     for (let y = -400; y <= H; y += 40) { g.fillStyle = y % 200 ? 'rgba(255,255,255,.045)' : 'rgba(255,255,255,.12)'; g.fillRect(0, y - 0.8, W, 1.6); }
@@ -122,11 +127,13 @@ export class Renderer {
       const h = s.y >= 700 ? y1 - s.y : s.h, y = s.y <= 0 ? y0 : s.y, hh = s.y <= 0 ? s.y + s.h - y0 : h;
       if (s.style !== 'wood') { g.fillStyle = 'rgba(8,10,30,.28)'; g.fillRect(s.x + 7, y + 9, s.w, hh); }
       if (s.style === 'wood') this.wood(g, s.x, y, s.w, hh, false);
+      else if (s.style === 'gift') this.gift(g, s.x, y, s.w, hh);
       else if (s.style === 'ruler') this.ruler(g, s.x, y, s.w, hh);
       else if (s.style === 'tin') this.tin(g, s.x, y, s.w, hh);
       else this.folds(g, s.x, y, s.w, hh);
     }
     for (const h of L.hazards || []) this.needles(g, h);
+    for (const f of L.fans || []) this.dryer(g, f);
     // krittexter
     g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const t of L.hints || []) {
@@ -166,7 +173,46 @@ export class Renderer {
     g.fillStyle = '#6b4a22';
     for (let k = 1; k * 10 < w - 4; k++) g.fillRect(x + k * 10 - 0.8, y, 1.6, k % 10 === 0 ? 18 : k % 5 === 0 ? 13 : 8);
     g.font = '500 14px Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (let k = 1; k * 100 < w - 10; k++) g.fillText(String(k), x + k * 100, y + 28);
+    if (h > 28) for (let k = 1; k * 100 < w - 10; k++) g.fillText(String(k), x + k * 100, y + 28);
+  }
+  gift(g, x, y, w, h) { // inslaget paket
+    g.fillStyle = '#c9484f'; g.beginPath(); g.roundRect(x, y, w, h, 5); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.16)'; for (let k = 14; k < w; k += 26) g.fillRect(x + k, y, 8, h);
+    g.fillStyle = COL.gold; g.fillRect(x + w / 2 - 9, y, 18, h); g.fillRect(x, y + h / 2 - 6, w, 12);
+    g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(x + 3, y, w - 6, 3);
+  }
+  dryer(g, f) { // hårtork som ligger under bordet och blåser uppåt
+    const x = f.x, w = f.w;
+    const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#d9688a'); gr.addColorStop(0.45, '#f59ab4'); gr.addColorStop(1, '#b84a6e');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(x - 6, 722, w + 12, 110, 12); g.fill();
+    g.fillStyle = '#2a2238'; g.beginPath(); g.roundRect(x, 720, w, 15, 7); g.fill();
+    g.strokeStyle = '#8f86a8'; g.lineWidth = 3; for (let k = 12; k < w - 4; k += 14) { g.beginPath(); g.moveTo(x + k, 722); g.lineTo(x + k, 733); g.stroke(); }
+    g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.roundRect(x + 14, 748, w - 28, 9, 5); g.fill();
+  }
+  wind(g, f, T) {
+    const top = f.y + 60, h = 716 - top;
+    const gr = g.createLinearGradient(0, top, 0, 716); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(1, 'rgba(255,255,255,.13)');
+    g.fillStyle = gr; g.fillRect(f.x, top, f.w, h);
+    g.lineCap = 'round'; g.lineWidth = 4;
+    const n = Math.round(f.w / 24);
+    for (let k = 0; k < n; k++) {
+      const x = f.x + ((k + 0.5) / n) * f.w, q = (T * (0.55 + (k % 3) * 0.13) + k * 0.37) % 1, y = 716 - q * h;
+      g.strokeStyle = `rgba(255,255,255,${(0.5 * Math.sin(q * Math.PI)).toFixed(3)})`;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.sin(T * 3 + k) * 6, y - 22, x, y - 46); g.stroke();
+    }
+    g.lineCap = 'butt';
+  }
+  board(g, b, a) { // linjal på en trådrulle
+    const y0 = b.y + b.th / 2, h = 720 - y0;
+    g.fillStyle = 'rgba(8,10,30,.25)'; g.fillRect(b.x - 30, y0 + 6, 76, h - 4);
+    g.fillStyle = '#c98f5c'; g.beginPath(); g.roundRect(b.x - 42, 720 - 16, 84, 16, 4); g.fill(); g.beginPath(); g.roundRect(b.x - 34, y0 - 4, 68, 14, 4); g.fill();
+    g.fillStyle = '#33a58f'; g.fillRect(b.x - 27, y0 + 10, 54, h - 26);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; for (let y = y0 + 15; y < 702; y += 7) { g.beginPath(); g.moveTo(b.x - 27, y); g.lineTo(b.x + 27, y + 3); g.stroke(); }
+    g.save(); g.translate(b.x, b.y); g.rotate(a);
+    g.fillStyle = 'rgba(8,10,30,.25)'; g.fillRect(-b.half + 6, -b.th / 2 + 9, 2 * b.half, b.th);
+    this.ruler(g, -b.half, -b.th / 2, 2 * b.half, b.th);
+    g.fillStyle = '#8f7be0'; g.beginPath(); g.arc(0, 0, 9, 0, TAU); g.fill();
+    g.restore();
   }
   tin(g, x, y, w, h) {
     const gr = g.createLinearGradient(x, 0, x + w, 0); gr.addColorStop(0, '#9fb0bf'); gr.addColorStop(0.4, '#eef3f6'); gr.addColorStop(1, '#8496a6');
@@ -195,7 +241,7 @@ export class Renderer {
     g.lineJoin = 'round';
     for (const p of this.world.tp) { g.strokeStyle = COL.chalk; g.lineWidth = 9; g.setLineDash([15, 10]); g.stroke(p); }
     g.setLineDash([]);
-    for (const p of this.world.tp) { g.fillStyle = '#51618c'; g.fill(p); }
+    for (const p of this.world.tp) { g.fillStyle = this.world.def.theme ? '#7a6193' : '#51618c'; g.fill(p); }
     if (this.world.target.deco === 'owl') {
       const [x, y] = this.world.target.at; g.strokeStyle = 'rgba(244,241,232,.5)'; g.lineWidth = 4;
       for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * 25, y - 8, 19, 0, TAU); g.stroke(); g.fillStyle = 'rgba(244,241,232,.5)'; g.beginPath(); g.arc(x + s * 25, y - 8, 6, 0, TAU); g.fill(); }
@@ -216,7 +262,7 @@ export class Renderer {
       P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 120, vy: -170, w: (Math.random() - 0.5) * 3, sh: vis(e.old, v).path, by: poly(loc), i: v, l: 1.1, t: 0 });
       for (const q of e.scraps) P.push({ k: 'scrap', x: e.x, y: e.y, a: e.a, vx: (Math.random() - 0.5) * 300, vy: -240, w: (Math.random() - 0.5) * 6, sh: poly(q), i: v, l: 1.1, t: 0 });
       puff(e.x, e.y, 12, BODY[v]);
-    } else if (e.t === 'mend') { this.look[e.i].joy = 0.8; puff(e.x, e.y, 10, '#fff', 180); this.look[e.i].sqv = 5; }
+    } else if (e.t === 'mend' || e.t === 'undo') { this.look[e.i].joy = 0.8; puff(e.x, e.y, 10, '#fff', 180); this.look[e.i].sqv = 5; }
     else if (e.t === 'sequin') { puff(e.x, e.y, 16, COL.gold); this.look[e.i].joy = 1; }
     else if (e.t === 'cup') { puff(e.x, e.y, 14, COL.gold); this.look[0].joy = this.look[1].joy = 1; }
     else if (e.t === 'poof') { puff(e.x, e.y, 20, e.i < 2 ? BODY[e.i] : '#fff', 330); if (e.i < 2) this.look[e.i].shock = 1; }
@@ -241,6 +287,14 @@ export class Renderer {
     this.base(g);
     const mix = (a, b) => a + (b - a) * al;
 
+    for (const q of this.flakes) {
+      q.y += q.v * dt; q.p += dt; if (q.y > 716) { q.y = -10; q.x = Math.random() * W; }
+      g.fillStyle = 'rgba(255,255,255,.34)'; g.beginPath(); g.arc(q.x + Math.sin(q.p) * 14, q.y, q.r, 0, TAU); g.fill();
+    }
+    // tips: visa vem som ska vara vilken del
+    if (this.showParts && w.tp && !s1.win) w.tp.forEach((p, k) => { g.globalAlpha = 0.5 + 0.15 * Math.sin(T * 4); g.fillStyle = BODY[k]; g.fill(p); g.globalAlpha = 1; });
+    for (const f of w.fans) this.wind(g, f, T);
+    w.boards.forEach((b, k) => this.board(g, b, mix(s0.bd[k].a, s1.bd[k].a)));
     // måttband
     w.belts.forEach((b, k) => { this.beltOff[k] += s1.bv[k] * dt; this.belt(g, b, this.beltOff[k], s1.bv[k]); });
     // knappar
@@ -263,6 +317,7 @@ export class Renderer {
     w.sequins.forEach((q, k) => { if (!s1.sq[k]) this.sequin(g, q, T + k); });
     const order = me === 1 ? [0, 1] : [1, 0];
     for (const i of order) this.char(g, i, pos[i], dt, T, i === me);
+    if (w.target && !s1.win && s1.fill > 0.25) this.spill(g, w, pos);
     this.overlap(g, pos, order);
     s1.ob.forEach((o, j) => { const p = s0.ob[j], far = Math.abs(p.x - o.x) + Math.abs(p.y - o.y) > 200; this.pearl(g, (far ? o.x : mix(p.x, o.x)) + fixO[j][0], (far ? o.y : mix(p.y, o.y)) + fixO[j][1], w.objs[j].r, o.a); });
     // målad överkant så man ser mönstret även när man står i det
@@ -270,7 +325,8 @@ export class Renderer {
       g.globalAlpha = 0.5; g.strokeStyle = COL.chalk; g.lineWidth = 2.5; g.setLineDash([8, 8]); for (const p of w.tp) g.stroke(p); g.setLineDash([]); g.globalAlpha = 1;
       if (s1.fill > 0.25) this.gauge(g, w.target, s1);
     }
-    if (me >= 0 && !s1.win) this.arrow(g, pos[me], me, T, opts);
+    this.bubbles(g, pos, dt);
+    if (me >= 0 && !s1.win && !this.says[me]) this.arrow(g, pos[me], me, T, opts);
     this.particles(g, dt);
     this.markers(g, dt);
   }
@@ -304,7 +360,7 @@ export class Renderer {
     g.lineCap = 'round'; g.strokeStyle = i ? '#ffe1b8' : '#e9fff6'; g.lineWidth = 2.6; g.stroke(v.stitch);
     g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.6; g.stroke(v.raw);
     // kännetecken: Tuss garntofs, Lapps etikett
-    if (i === 0 && pointInPoly(c.sh.p, 0, -66)) {
+    if (i === 0 && !JUL && pointInPoly(c.sh.p, 0, -66)) {
       g.strokeStyle = '#ffcb47'; g.lineWidth = 5;
       for (const q of [-1, 0, 1]) { g.beginPath(); g.moveTo(q * 3, -68); g.quadraticCurveTo(q * 7, -88, q * 17 + Math.sin(T * 3 + q) * 2, -92 + Math.abs(q) * 5); g.stroke(); }
     }
@@ -317,6 +373,7 @@ export class Renderer {
     const ca = Math.cos(p.a), sa = Math.sin(p.a), k = Math.min(1, dt * 14);
     L.fx += (v.fx - L.fx) * k; L.fy += (v.fy - L.fy) * k; L.fr += (v.fr - L.fr) * k;
     this.face(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy, L.fr, c, L, dt, i);
+    if (JUL) this.hat(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy - L.fr * 0.62, L.fr, T + i);
     if (c.pin) this.pin(g, ca * L.fx - sa * L.fy, sa * L.fx + ca * L.fy - L.fr * 0.9);
     if (c.mt > 2 && c.mt < 18) { g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(0, 0, 92, -Math.PI / 2, -Math.PI / 2 + (TAU * c.mt) / 18); g.stroke(); }
     g.restore();
@@ -350,10 +407,55 @@ export class Renderer {
     else { g.arc(mx, my - r * 0.08, r * 0.19, 0.35, Math.PI - 0.35); g.stroke(); }
     g.lineCap = 'butt';
   }
+  hat(g, x, y, r, T) { // stickad luva i juletid
+    const sw = Math.sin(T * 2.2) * 0.05;
+    g.save(); g.translate(x, y); g.rotate(-0.12 + sw); const k = r / 44; g.scale(k, k);
+    g.fillStyle = '#d43c4a'; g.beginPath(); g.moveTo(-35, 0); g.quadraticCurveTo(-22, -46, 12, -52); g.quadraticCurveTo(38, -50, 47, -27); g.quadraticCurveTo(32, -36, 27, -22); g.quadraticCurveTo(34, -12, 35, 0); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 2.5; g.setLineDash([6, 5]); g.beginPath(); g.moveTo(-24, -14); g.quadraticCurveTo(0, -21, 27, -15); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#fffaf0'; g.beginPath(); g.roundRect(-41, -7, 82, 16, 8); g.fill(); g.beginPath(); g.arc(48, -23, 10, 0, TAU); g.fill();
+    g.restore();
+  }
   pin(g, x, y) { // knappnål med kulhuvud
     g.strokeStyle = '#e8eef4'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, y + 6); g.lineTo(x + 15, y - 24); g.stroke(); g.lineCap = 'butt';
     g.fillStyle = COL.gold; g.beginPath(); g.arc(x + 17, y - 28, 10, 0, TAU); g.fill();
     g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(x + 14, y - 31, 3, 0, TAU); g.fill();
+  }
+
+  say(i, k) { this.says[i] = { k, t: 0 }; }
+  bubbles(g, pos, dt) {
+    for (let i = 0; i < 2; i++) {
+      const q = this.says[i];
+      if (!q) continue;
+      q.t += dt;
+      if (q.t > 2.4) { this.says[i] = null; continue; }
+      const z = Math.min(1, q.t * 7) * Math.min(1, (2.4 - q.t) * 6), txt = SAY[q.k];
+      g.font = '700 34px Fredoka, system-ui, sans-serif';
+      const w = q.k === 3 ? 78 : g.measureText(txt).width + 44, x = Math.max(w / 2 + 8, Math.min(W - w / 2 - 8, pos[i].x)), y = Math.max(44, pos[i].y - Math.min(135, pos[i].c.sh.rad + 50));
+      g.save(); g.translate(x, y); g.scale(z, z);
+      g.fillStyle = COL.chalk; g.strokeStyle = BODY[i]; g.lineWidth = 5; g.lineJoin = 'round';
+      g.beginPath(); g.roundRect(-w / 2, -30, w, 58, 22); g.stroke(); g.fill();
+      g.beginPath(); g.moveTo(-10, 26); g.lineTo(12, 26); g.lineTo(0, 44); g.closePath(); g.fill();
+      if (q.k === 3) { g.fillStyle = '#e4505f'; g.beginPath(); g.moveTo(0, 17); g.bezierCurveTo(-32, -4, -17, -26, 0, -10); g.bezierCurveTo(17, -26, 32, -4, 0, 17); g.fill(); }
+      else { g.fillStyle = '#20284a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, 0, 1); }
+      g.restore();
+    }
+  }
+  // Rödmarkera filt som sticker ut utanför mönstret
+  spill(g, w, pos) {
+    if (!w.outside) w.outside = w.target.polys.map((p) => { const q = new Path2D(); q.rect(-400, -400, W + 800, H + 800); for (let k = 0; k < p.length; k += 2) k ? q.lineTo(p[k], p[k + 1]) : q.moveTo(p[k], p[k + 1]); q.closePath(); return q; });
+    const b = w.target.box;
+    g.save(); for (const p of w.outside) g.clip(p, 'evenodd');
+    pos.forEach((p, i) => {
+      const r = p.c.sh.rad;
+      if (p.x + r < b[0] || p.x - r > b[2] || p.y + r < b[1] || p.y - r > b[3]) return;
+      // mörkröda ränder syns på både turkost och korallrött
+      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.clip(vis(p.c.sh, i).path); g.rotate(-p.a);
+      g.fillStyle = 'rgba(90,0,34,.32)'; g.fillRect(-r, -r, 2 * r, 2 * r);
+      g.strokeStyle = 'rgba(90,0,34,.72)'; g.lineWidth = 6; g.beginPath();
+      for (let k = -2 * r; k < 2 * r; k += 18) { g.moveTo(k - r, r); g.lineTo(k + r, -r); }
+      g.stroke(); g.restore();
+    });
+    g.restore();
   }
 
   // Den del som försvinner om någon klipper nu
@@ -397,7 +499,7 @@ export class Renderer {
     g.fillStyle = dk; g.beginPath(); g.arc(0, 2.5, r, 0, TAU); g.fill();
     g.fillStyle = col; g.beginPath(); for (let k = 0; k < 24; k++) { const a = (k / 24) * TAU, rr = r * (k % 2 ? 0.93 : 1.04); g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } g.closePath(); g.fill();
     g.strokeStyle = 'rgba(255,255,255,.65)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, r * 0.68, 3.5, 5.1); g.stroke();
-    g.fillStyle = COL.mat; g.beginPath(); g.arc(0, 0, 4.5, 0, TAU); g.fill();
+    g.fillStyle = this.mat; g.beginPath(); g.arc(0, 0, 4.5, 0, TAU); g.fill();
     g.restore();
   }
   pearl(g, x, y, r, a) {

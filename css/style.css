@@ -60,17 +60,21 @@ h2 { font-size: 30px; line-height: 1.1; font-weight: 700; }
 body:not(.touch) .ctl, body:not(.touch) #stick { display: none; }
 #hud { position: absolute; inset: 0; pointer-events: none; }
 #pauseBtn { pointer-events: auto; position: absolute; left: calc(var(--gl) + 10px); top: calc(var(--gt) + 8px); width: 46px; height: 46px; border-radius: 14px; background: rgba(20,26,54,.55); display: grid; place-items: center; }
+#sayBtn { pointer-events: auto; position: absolute; left: calc(var(--gl) + 10px); top: calc(var(--gt) + 62px); width: 46px; height: 46px; border-radius: 14px; background: rgba(20,26,54,.55); display: grid; place-items: center; }
+#sayBtn svg { width: 58%; height: 58%; fill: none; stroke: #fff; stroke-width: 4.2; stroke-linejoin: round; }
+#says { pointer-events: auto; position: absolute; left: calc(var(--gl) + 64px); top: calc(var(--gt) + 60px); display: flex; gap: 7px; padding: 6px; border-radius: 17px; background: rgba(20,26,54,.8); z-index: 2; }
+#says button { min-width: 50px; height: 46px; padding: 0 13px; border-radius: 12px; background: var(--chalk); color: var(--ink); font-weight: 700; display: grid; place-items: center; } #says svg { width: 26px; height: 26px; }
 #title { position: absolute; left: 50%; top: calc(var(--gt) + 7px); transform: translateX(-50%); max-width: min(62%, 640px); text-align: center; padding: 6px 18px 7px; border-radius: 15px; background: rgba(20,26,54,.62); line-height: 1.25; transition: opacity .5s; }
-#title b { display: block; font-size: 18px; } #title span { font-size: 15px; color: #dfe5f5; display: block; text-wrap: balance; } #title.min { opacity: 0; }
+#title b { display: block; font-size: 18px; } #title span { font-size: 15px; color: #dfe5f5; display: block; text-wrap: balance; } #title.min { opacity: 0; } #title.tip { background: var(--gold); color: var(--ink); } #title.tip span { color: var(--ink); font-size: 16px; }
 #net { position: absolute; right: calc(var(--gr) + 14px); top: calc(var(--gt) + 14px); display: flex; gap: 4px; align-items: flex-end; height: 24px; }
 #net i { width: 6px; border-radius: 3px; background: rgba(255,255,255,.28); } #net i:nth-child(1) { height: 9px; } #net i:nth-child(2) { height: 16px; } #net i:nth-child(3) { height: 23px; }
 #net[data-q="3"] i, #net[data-q="2"] i:nth-child(-n+2), #net[data-q="1"] i:first-child { background: #8ff0c2; } #net[data-q="1"] i:first-child { background: var(--lapp); }
 #wait { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,26,54,.55); pointer-events: none; } #wait div { background: var(--mat2); padding: 16px 26px; border-radius: 17px; text-align: center; } #wait b { display: block; font-size: 21px; } #wait span { color: var(--soft); }
-.ov { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20,26,54,.62); padding: 10px; overflow: auto; }
+.ov { position: absolute; inset: 0; display: grid; place-items: safe center; background: rgba(20,26,54,.62); padding: 10px; overflow: auto; }
 .card { width: min(420px, 94%); background: var(--mat); border-radius: 21px; padding: 20px 22px 14px; display: flex; flex-direction: column; gap: 11px; text-align: center; box-shadow: 0 6px 0 #151c38; } .card.wide { width: min(760px, 96%); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-#levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
-.lv { display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 6px 12px; border-radius: 13px; background: #4a5b8a; text-align: left; line-height: 1.15; font-size: 16px; } .lv b { font-size: 21px; min-width: 24px; } .lv.done b { color: var(--gold); } .lv.now { outline: 3px solid var(--gold); } .lv:disabled { opacity: .42; cursor: default; }
+#levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 9px; }
+.lv { display: flex; align-items: center; gap: 9px; min-height: 50px; padding: 6px 10px; border-radius: 13px; background: #4a5b8a; text-align: left; line-height: 1.15; font-size: 15px; } .lv b { font-size: 21px; min-width: 24px; } .lv.done b { color: var(--gold); } .lv.now { outline: 3px solid var(--gold); } .lv:disabled { opacity: .42; cursor: default; }
 #toast { position: fixed; left: 50%; top: calc(14px + var(--st)); transform: translate(-50%, -90px); background: var(--chalk); color: var(--ink); padding: 11px 20px; border-radius: 14px; font-weight: 700; transition: transform .25s; pointer-events: none; z-index: 9; max-width: 90vw; text-align: center; } #toast.on { transform: translate(-50%, 0); } .playing #toast.on { transform: translate(-50%, 88px); }
 
 @media (orientation: landscape) and (max-height: 520px) {
